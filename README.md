@@ -50,8 +50,6 @@ Fluxo: login → escolha de avatar (primeiro acesso) → abas Início, Treino, R
 - **Ranking:** posição na fase, semana atual, regras de premiação e últimas notas de esforço.
 - **Perfil:** dados, troca de avatar e saída da conta.
 
-Não há token de sessão: as chamadas identificam o participante pelo `participanteId` devolvido no login.
-
 ### Lembretes
 
 Depois do login o app pede permissão de notificação. Se aceita, registra o token Expo em `PATCH /participantes/:id/push-token`. Se recusada, o app segue sem lembretes. A saída da conta remove o token (`expoPushToken: null`). Horários e condições de envio ficam no servidor.
