@@ -19,7 +19,7 @@ import type { ResultadoFeedback } from '../types/premios';
 //   removerTokenPush    -> PATCH /participantes/:participanteId/push-token
 //   responderPerguntaRefazer -> PATCH /sessoes/:sessaoId/pergunta-refazer
 
-const DEFAULT_API_BASE_URL = 'https://meraki.lifesystems.dev';
+const DEFAULT_API_BASE_URL = 'https://meraki.lifesystems.dev/api';
 
 export function resolverApiBaseUrl(): string {
   const envApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
