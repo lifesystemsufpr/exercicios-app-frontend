@@ -115,7 +115,7 @@ export default function TelaEscolhaAvatar({
             accessibilityRole="button"
             accessibilityLabel="Continuar"
           >
-            <Text style={styles.continueButtonText}>
+            <Text style={[styles.continueButtonText, !podeContinuar && styles.continueButtonTextDisabled]}>
               {isSubmitting ? 'Salvando...' : 'Continuar'}
             </Text>
           </Pressable>
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#7d8ce8',
+    backgroundColor: '#3352e8',
   },
   continueButtonDisabled: {
     backgroundColor: '#e4e6f3',
@@ -300,5 +300,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 22,
     fontWeight: '700',
+  },
+  continueButtonTextDisabled: {
+    color: '#8b93a3',
   },
 });

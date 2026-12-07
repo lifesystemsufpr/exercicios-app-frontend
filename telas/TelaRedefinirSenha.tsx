@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import {
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -15,7 +16,16 @@ import { dataNascimentoParaIso, formatDataNascimento } from '../utils/formatData
 import { useDimensoesTela } from '../utils/layoutTela';
 
 type TelaRedefinirSenhaProps = {
-  onSubmit?: (cpf: string, novaSenha: string, dataNascimento: string) => void | Promise<void>;
+  onSolicitarCodigo?: (
+    cpf: string,
+    dataNascimento: string,
+  ) => Promise<void>;
+  onConfirmarCodigo?: (
+    cpf: string,
+    novaSenha: string,
+    confirmacaoSenha: string,
+    codigo: string,
+  ) => Promise<void>;
   onBackPress?: () => void;
   isSubmitting?: boolean;
   errorMessage?: string | null;
@@ -56,7 +66,8 @@ const cores = {
 };
 
 export default function TelaRedefinirSenha({
-  onSubmit,
+  onSolicitarCodigo,
+  onConfirmarCodigo,
   onBackPress,
   isSubmitting,
   errorMessage,
@@ -70,17 +81,19 @@ export default function TelaRedefinirSenha({
   const [confirmarSenhaVisivel, setConfirmarSenhaVisivel] = React.useState(false);
   const [erroValidacao, setErroValidacao] = React.useState<string | null>(null);
   const [campoEmFoco, setCampoEmFoco] = React.useState<CampoFoco>(null);
+  const [mostrarCodigo, setMostrarCodigo] = React.useState(false);
+  const [codigo, setCodigo] = React.useState('');
 
   const nascimentoRef = React.useRef<TextInput>(null);
   const novaSenhaRef = React.useRef<TextInput>(null);
   const confirmarSenhaRef = React.useRef<TextInput>(null);
 
-  const podeEnviar = Boolean(onSubmit) && !isSubmitting;
+  const podeEnviar = Boolean(onSolicitarCodigo) && !isSubmitting;
   const mensagemErro = erroValidacao ?? errorMessage;
   const temErro = Boolean(mensagemErro);
 
   const handleSubmit = () => {
-    if (!podeEnviar || !onSubmit) {
+    if (!podeEnviar || !onSolicitarCodigo) {
       return;
     }
 
@@ -113,7 +126,20 @@ export default function TelaRedefinirSenha({
     }
 
     setErroValidacao(null);
-    void onSubmit(cpfSomenteDigitos, novaSenha, dataNascimentoIso);
+    void onSolicitarCodigo(cpfSomenteDigitos, dataNascimentoIso)
+      .then(() => {
+        setCodigo('');
+        setMostrarCodigo(true);
+      })
+      .catch(() => undefined);
+  };
+
+  const handleConfirmarCodigo = () => {
+    if (!onConfirmarCodigo || codigo.length !== 6) {
+      return;
+    }
+    const cpfSomenteDigitos = cpf.replace(/\D/g, '');
+    void onConfirmarCodigo(cpfSomenteDigitos, novaSenha, confirmarSenha, codigo).catch(() => undefined);
   };
 
   const estiloCampo = (campo: Exclude<CampoFoco, null>) => [
@@ -144,7 +170,7 @@ export default function TelaRedefinirSenha({
       </View>
 
       <View style={[styles.formulario, compacta && styles.formularioCompacto]}>
-        {temErro ? (
+        {temErro && !mostrarCodigo ? (
           <View style={styles.alertaErro} accessibilityRole="alert" accessibilityLiveRegion="polite">
             <MaterialCommunityIcons name="alert-circle-outline" size={22} color={cores.erro} />
             <Text style={styles.alertaErroTexto}>{mensagemErro}</Text>
@@ -152,7 +178,7 @@ export default function TelaRedefinirSenha({
         ) : (
           <View style={styles.saudacao}>
             <Text style={[styles.titulo, compacta && styles.tituloCompacto]}>Redefinir senha</Text>
-            <Text style={styles.subtitulo}>Confirme seus dados para criar uma nova senha.</Text>
+            <Text style={styles.subtitulo}>Confirme seus dados. Enviaremos um código para o e-mail cadastrado.</Text>
           </View>
         )}
 
@@ -282,10 +308,50 @@ export default function TelaRedefinirSenha({
           accessibilityRole="button"
           accessibilityState={{ disabled: !podeEnviar, busy: Boolean(isSubmitting) }}
         >
-          <Text style={styles.botaoConfirmarTexto}>{isSubmitting ? 'Salvando...' : 'Confirmar'}</Text>
-          {!isSubmitting ? <MaterialCommunityIcons name="check" size={22} color="#ffffff" /> : null}
+          <Text style={styles.botaoConfirmarTexto}>{isSubmitting ? 'Enviando...' : 'Enviar código'}</Text>
+          {!isSubmitting ? <MaterialCommunityIcons name="email-outline" size={22} color="#ffffff" /> : null}
         </Pressable>
       </View>
+
+      <Modal visible={mostrarCodigo} transparent animationType="fade" onRequestClose={() => setMostrarCodigo(false)}>
+        <View style={styles.modalFundo}>
+          <View style={styles.modalCartao}>
+            <Text style={styles.modalTitulo}>Código de verificação</Text>
+            <Text style={styles.modalTexto}>
+              Digite o código de 6 dígitos enviado para o seu e-mail.
+            </Text>
+            <TextInput
+              style={styles.modalEntrada}
+              value={codigo}
+              onChangeText={(texto) => setCodigo(texto.replace(/\D/g, '').slice(0, 6))}
+              keyboardType="number-pad"
+              maxLength={6}
+              placeholder="000000"
+              placeholderTextColor={cores.placeholder}
+              accessibilityLabel="Código de verificação"
+            />
+            {temErro ? (
+              <Text style={styles.modalErro} accessibilityRole="alert">
+                {mensagemErro}
+              </Text>
+            ) : null}
+            <Pressable
+              style={({ pressed }) => [
+                styles.botaoConfirmar,
+                (isSubmitting || codigo.length !== 6) && styles.botaoConfirmarDesabilitado,
+                pressed && styles.pressionado,
+              ]}
+              onPress={handleConfirmarCodigo}
+              disabled={Boolean(isSubmitting) || codigo.length !== 6}
+            >
+              <Text style={styles.botaoConfirmarTexto}>{isSubmitting ? 'Salvando...' : 'Confirmar senha'}</Text>
+            </Pressable>
+            <Pressable onPress={() => setMostrarCodigo(false)} style={styles.modalCancelar}>
+              <Text style={styles.modalCancelarTexto}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -474,6 +540,58 @@ const styles = StyleSheet.create({
   },
   pressionado: {
     opacity: 0.85,
+  },
+  modalFundo: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 24, 40, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+  },
+  modalCartao: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+  },
+  modalTitulo: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: cores.texto,
+  },
+  modalTexto: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: cores.textoApoio,
+  },
+  modalErro: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: cores.erro,
+    textAlign: 'center',
+  },
+  modalEntrada: {
+    width: '100%',
+    height: 52,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 22,
+    letterSpacing: 4,
+    textAlign: 'center',
+    color: cores.texto,
+  },
+  modalCancelar: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  modalCancelarTexto: {
+    color: cores.textoApoio,
+    fontWeight: '700',
   },
 });
 
