@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 import type { TreinoDetalhadoDTO } from '../types/treino';
 import type { EngajamentoDTO } from '../types/engajamento';
 import type { PerfilParticipanteDTO } from '../types/perfil';
@@ -7,10 +9,27 @@ import { definirTokenSessao, notificarSessaoExpirada, obterTokenSessao, ROTAS_PU
 
 const DEFAULT_API_BASE_URL = 'https://meraki.lifesystems.dev/api';
 
+function semBarraFinal(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
 export function resolverApiBaseUrl(): string {
-  const envApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (envApiUrl) {
-    return envApiUrl.replace(/\/+$/, '');
+  // Dev (Metro/Expo Go): permite .env local. Release/Play ignora localhost do .env.
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    const envApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+    if (envApiUrl) {
+      return semBarraFinal(envApiUrl);
+    }
+  }
+
+  try {
+    const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
+    const extraUrl = extra?.apiUrl?.trim();
+    if (extraUrl) {
+      return semBarraFinal(extraUrl);
+    }
+  } catch {
+    // expo-constants pode falhar em alguns bins nativos; usa a URL de produção.
   }
 
   return DEFAULT_API_BASE_URL;
@@ -40,17 +59,35 @@ function rotaPublica(path: string): boolean {
   return ROTAS_PUBLICAS.some((rota) => path === rota || path.endsWith(rota));
 }
 
+/** Objeto simples: `Headers` do WHATWG não existe em todos os runtimes do React Native e derruba o JS. */
+function cabecalhosComSessao(init?: RequestInit): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const origem = init?.headers;
+  if (Array.isArray(origem)) {
+    for (const par of origem) {
+      headers[par[0]] = par[1];
+    }
+  } else if (origem && typeof origem === 'object') {
+    Object.entries(origem as Record<string, string>).forEach(([chave, valor]) => {
+      if (typeof valor === 'string') {
+        headers[chave] = valor;
+      }
+    });
+  }
+  const token = obterTokenSessao();
+  const jaTemAuth = Object.keys(headers).some((chave) => chave.toLowerCase() === 'authorization');
+  if (token && !jaTemAuth) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 async function fetchComTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-  const token = obterTokenSessao();
-  const headers = new Headers(init?.headers);
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
 
   try {
-    return await fetch(input, { ...init, headers, signal: controller.signal });
+    return await fetch(input, { ...init, headers: cabecalhosComSessao(init), signal: controller.signal });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error('Tempo de conexão esgotado com o servidor. Verifique a URL da API.');

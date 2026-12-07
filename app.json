@@ -2,7 +2,7 @@
   "expo": {
     "name": "exercicios_app_frontend",
     "slug": "exercicios_app_frontend",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,11 +12,16 @@
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
+    "extra": {
+      "apiUrl": "https://meraki.lifesystems.dev/api"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.meraki.app"
     },
     "android": {
+      "package": "com.meraki.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
