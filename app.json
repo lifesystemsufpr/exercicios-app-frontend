@@ -17,10 +17,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.meraki.app"
+      "bundleIdentifier": "com.lifesystems.meraki"
     },
     "android": {
-      "package": "com.meraki.app",
+      "package": "com.lifesystems.meraki",
       "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
