@@ -39,7 +39,8 @@
           "icon": "./assets/icon.png",
           "color": "#3b5cff"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "notification": {
       "icon": "./assets/icon.png",
