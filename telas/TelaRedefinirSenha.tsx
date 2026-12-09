@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import {
+  KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,7 +14,7 @@ import {
 
 import { formatCpf } from '../utils/formatCpf';
 import { dataNascimentoParaIso, formatDataNascimento } from '../utils/formatDataNascimento';
-import { useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
 
 type TelaRedefinirSenhaProps = {
   onSubmit?: (cpf: string, novaSenha: string, dataNascimento: string) => void | Promise<void>;
@@ -124,7 +126,20 @@ export default function TelaRedefinirSenha({
   ];
 
   return (
-    <View style={styles.card}>
+    <KeyboardAvoidingView
+      style={styles.teclado}
+      behavior={comportamentoTeclado()}
+      enabled={Platform.OS !== 'web'}
+    >
+      <ScrollView
+        style={styles.rolagemArea}
+        contentContainerStyle={styles.rolagemConteudo}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+      >
+      <View style={styles.card}>
       <View style={[styles.cabecalho, compacta && styles.cabecalhoCompacto]}>
         {onBackPress ? (
           <Pressable
@@ -286,16 +301,27 @@ export default function TelaRedefinirSenha({
           {!isSubmitting ? <MaterialCommunityIcons name="check" size={22} color="#ffffff" /> : null}
         </Pressable>
       </View>
-    </View>
+      </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  teclado: {
     flex: 1,
     width: '100%',
+  },
+  rolagemArea: {
+    flex: 1,
+  },
+  rolagemConteudo: {
+    flexGrow: 1,
+    paddingBottom: 24,
+  },
+  card: {
+    width: '100%',
     backgroundColor: cores.fundo,
-    overflow: 'hidden',
   },
   cabecalho: {
     backgroundColor: cores.destaque,
