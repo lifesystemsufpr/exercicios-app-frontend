@@ -14,13 +14,16 @@ import {
   buscarPerfilParticipante,
   buscarTreinoAtivoDoParticipante,
   enviarFeedback,
+  encerrarSessao,
   login,
   redefinirSenha,
   salvarAvatar,
+  solicitarCodigoSenha,
   type GeneroAvatar,
   type ParticipanteLogado,
 } from '../services/treinoService';
 import { registrarNotificacoesPush, removerNotificacoesPush } from '../services/pushNotifications';
+import { aoExpirar, definirTokenSessao } from '../services/sessao';
 import TelaEscolhaAvatar from '../telas/TelaEscolhaAvatar';
 import ModalPremiosTreino from '../telas/premios/ModalPremiosTreino';
 import TelaFeedback from '../telas/TelaFeedback';
@@ -305,10 +308,14 @@ export default function FluxoTelas() {
     );
   };
 
-  const handleLogout = () => {
-    if (participante) {
-      void removerNotificacoesPush(participante.participanteId);
-    }
+  const handleLogout = React.useCallback(() => {
+    const participanteAtual = participante;
+    void (async () => {
+      if (participanteAtual) {
+        await removerNotificacoesPush(participanteAtual.participanteId);
+      }
+      await encerrarSessao();
+    })();
     setParticipante(null);
     setAvatarGenero(null);
     setNomeAvatar('');
@@ -323,7 +330,32 @@ export default function FluxoTelas() {
     setScreenIndex('intro');
     setLoginError(null);
     setEtapa('login');
-  };
+  }, [participante]);
+
+  const limparEstadoLocal = React.useCallback(() => {
+    definirTokenSessao(null);
+    setParticipante(null);
+    setAvatarGenero(null);
+    setNomeAvatar('');
+    setTreino(null);
+    setTreinoError(null);
+    setSessaoId(null);
+    setTreinouHoje(false);
+    setSemanaCompleta(false);
+    setTreinosNaSemana(0);
+    setMetaSemana(3);
+    setAbaAtiva('treino');
+    setScreenIndex('intro');
+    setLoginError(null);
+    setEtapa('login');
+  }, []);
+
+  React.useEffect(() => {
+    aoExpirar(() => {
+      limparEstadoLocal();
+    });
+    return () => aoExpirar(null);
+  }, [limparEstadoLocal]);
 
   const renderPlaceholder = (titulo: string, descricao: string) => (
     <View style={styles.placeholder}>
@@ -358,18 +390,16 @@ export default function FluxoTelas() {
                   // Lembrete padrão, lembrete repetido e lembrete semanal (push fora do app).
                   void registrarNotificacoesPush(participanteLogado.participanteId);
 
-                  try {
-                    const perfil = await buscarPerfilParticipante(participanteLogado.participanteId);
-                    if (perfil.avatarGenero) {
+                  if (!participanteLogado.avatarConfigurado) {
+                    setEtapa('escolhaAvatar');
+                  } else {
+                    try {
+                      const perfil = await buscarPerfilParticipante(participanteLogado.participanteId);
                       setAvatarGenero(perfil.avatarGenero);
                       setNomeAvatar(perfil.nomeAvatar ?? '');
-                      setEtapa('app');
-                    } else {
-                      setEtapa('escolhaAvatar');
+                    } catch {
+                      // Perfil indisponível: segue no app com o token já gravado.
                     }
-                  } catch {
-                    // Falha ao buscar o perfil (ex.: rede instável) não significa que o
-                    // participante nunca configurou avatar — não force a reconfiguração.
                     setEtapa('app');
                   }
 
@@ -416,16 +446,31 @@ export default function FluxoTelas() {
               isSubmitting={isResettingPassword}
               errorMessage={redefinirSenhaError}
               onBackPress={() => setEtapa('login')}
-              onSubmit={async (cpf, novaSenha, dataNascimento) => {
+              onSolicitarCodigo={async (cpf, dataNascimento) => {
+                setIsResettingPassword(true);
+                try {
+                  await solicitarCodigoSenha(cpf, dataNascimento);
+                  setRedefinirSenhaError(null);
+                } catch (error) {
+                  setRedefinirSenhaError(
+                    error instanceof Error ? error.message : 'Não foi possível enviar o código',
+                  );
+                  throw error;
+                } finally {
+                  setIsResettingPassword(false);
+                }
+              }}
+              onConfirmarCodigo={async (cpf, novaSenha, confirmacaoSenha, codigo) => {
                 try {
                   setIsResettingPassword(true);
-                  await redefinirSenha(cpf, novaSenha, dataNascimento);
+                  await redefinirSenha(cpf, novaSenha, confirmacaoSenha, codigo);
                   setRedefinirSenhaError(null);
                   setEtapa('login');
                 } catch (error) {
                   setRedefinirSenhaError(
                     error instanceof Error ? error.message : 'Os dados informados não conferem',
                   );
+                  throw error;
                 } finally {
                   setIsResettingPassword(false);
                 }
@@ -464,6 +509,7 @@ export default function FluxoTelas() {
                     setNomeAvatar(nome);
                     setAvatarError(null);
                     setEtapa('app');
+                    void recarregarTreinoAtivo(participante.participanteId);
                   } catch (error) {
                     setAvatarError(
                       error instanceof Error

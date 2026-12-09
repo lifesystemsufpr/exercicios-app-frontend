@@ -62,8 +62,10 @@ Cliente em `services/treinoService.ts`, com JSON e timeout de 10 segundos.
 
 | Uso | Chamada |
 | --- | --- |
-| Entrar | `POST /login` |
-| Redefinir senha | `PATCH /senha` |
+| Entrar | `POST /login` (devolve `token`; as demais rotas enviam `Authorization: Bearer`) |
+| Pedir código | `POST /senha/solicitar-codigo` |
+| Redefinir senha | `PATCH /senha` (código + senha + confirmação) |
+| Sair | `POST /auth/logout` (depois de limpar o push-token) |
 | Salvar avatar | `PATCH /participantes/:id/avatar` |
 | Perfil | `GET /participantes/:id/perfil` |
 | Início | `GET /participantes/:id/inicio` |
@@ -74,5 +76,5 @@ Cliente em `services/treinoService.ts`, com JSON e timeout de 10 segundos.
 | Encerrar sessão | `PATCH /sessoes/:id/finalizar` |
 | Refazer treino | `PATCH /sessoes/:id/pergunta-refazer` |
 | Nota de esforço | `POST /avaliacoes` |
-| Ranking | `GET /engajamento?participanteId=` |
+| Ranking | `GET /engajamento` |
 | Token de push | `PATCH /participantes/:id/push-token` |
