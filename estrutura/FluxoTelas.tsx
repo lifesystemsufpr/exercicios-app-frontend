@@ -2,6 +2,7 @@ import React from 'react';
 import { Feather } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import {
+  Platform,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -70,9 +71,10 @@ function calcularDuracaoSegundos(treino: TreinoDetalhadoDTO | null): number {
 
 export default function FluxoTelas() {
   const { larguraShell, alturaShell } = useDimensoesTela();
+  const molduraWeb = Platform.OS === 'web';
   const estiloShell = React.useMemo(
-    () => [{ width: larguraShell, height: alturaShell }],
-    [larguraShell, alturaShell],
+    () => (molduraWeb ? { width: larguraShell, height: alturaShell } : undefined),
+    [molduraWeb, larguraShell, alturaShell],
   );
 
   const [etapa, setEtapa] = React.useState<Etapa>('login');
@@ -364,10 +366,16 @@ export default function FluxoTelas() {
 
   if (etapa === 'login') {
     return (
-      <SafeAreaView style={styles.appShell}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
         <StatusBar style="dark" />
-        <View style={styles.modalScreen}>
-          <View style={[styles.phoneShell, estiloShell]}>
+        <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
+          <View
+            style={[
+              styles.phoneShell,
+              molduraWeb ? styles.phoneShellWeb : styles.phoneShellNativo,
+              estiloShell,
+            ]}
+          >
             <TelaLogin
               isSubmitting={isLoggingIn}
               errorMessage={loginError}
@@ -424,10 +432,16 @@ export default function FluxoTelas() {
 
   if (etapa === 'redefinirSenha') {
     return (
-      <SafeAreaView style={styles.appShell}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
         <StatusBar style="dark" />
-        <View style={styles.modalScreen}>
-          <View style={[styles.phoneShell, estiloShell]}>
+        <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
+          <View
+            style={[
+              styles.phoneShell,
+              molduraWeb ? styles.phoneShellWeb : styles.phoneShellNativo,
+              estiloShell,
+            ]}
+          >
             <TelaRedefinirSenha
               isSubmitting={isResettingPassword}
               errorMessage={redefinirSenhaError}
@@ -470,10 +484,16 @@ export default function FluxoTelas() {
 
   if (etapa === 'escolhaAvatar') {
     return (
-      <SafeAreaView style={styles.appShell}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
         <StatusBar style="dark" />
-        <View style={styles.modalScreen}>
-          <View style={[styles.phoneShell, estiloShell]}>
+        <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
+          <View
+            style={[
+              styles.phoneShell,
+              molduraWeb ? styles.phoneShellWeb : styles.phoneShellNativo,
+              estiloShell,
+            ]}
+          >
             <TelaEscolhaAvatar
               isSubmitting={isSavingAvatar}
               errorMessage={avatarError}
@@ -516,11 +536,17 @@ export default function FluxoTelas() {
   const escondeBottomBar = abaAtiva === 'treino' && screenIndex !== 'intro';
 
   return (
-    <SafeAreaView style={styles.appShell}>
+    <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
       <StatusBar style="dark" />
 
-      <View style={styles.phoneShellWrap}>
-        <View style={[styles.phoneShell, estiloShell]}>
+      <View style={[styles.phoneShellWrap, molduraWeb && styles.phoneShellWrapWeb]}>
+        <View
+          style={[
+            styles.phoneShell,
+            molduraWeb ? styles.phoneShellWeb : styles.phoneShellNativo,
+            estiloShell,
+          ]}
+        >
           <View style={styles.phoneContent}>
             {abaAtiva === 'ranking' && (
               <View style={styles.rankingArea}>
@@ -617,16 +643,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8fafc',
   },
+  appShellNativo: {
+    backgroundColor: '#ffffff',
+  },
   phoneShellWrap: {
     flex: 1,
+  },
+  phoneShellWrapWeb: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: PADDING_SHELL,
     paddingVertical: PADDING_SHELL,
   },
   phoneShell: {
-    borderRadius: 22,
     backgroundColor: '#ffffff',
+    flexDirection: 'column',
+  },
+  phoneShellNativo: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'stretch',
+  },
+  phoneShellWeb: {
+    borderRadius: 22,
     overflow: 'hidden',
     shadowColor: '#121826',
     shadowOpacity: 0.12,
@@ -636,7 +675,6 @@ const styles = StyleSheet.create({
       height: 10,
     },
     elevation: 6,
-    flexDirection: 'column',
   },
   phoneContent: {
     flex: 1,
@@ -655,6 +693,8 @@ const styles = StyleSheet.create({
   },
   modalScreen: {
     flex: 1,
+  },
+  modalScreenWeb: {
     paddingHorizontal: PADDING_SHELL,
     paddingVertical: PADDING_SHELL,
     alignItems: 'center',

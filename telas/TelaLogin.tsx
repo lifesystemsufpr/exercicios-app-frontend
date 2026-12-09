@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 
 import { formatCpf } from '../utils/formatCpf';
-import { useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
 
 type TelaLoginProps = {
   onSubmit?: (cpf: string, senha: string) => void | Promise<void>;
@@ -86,10 +87,15 @@ export default function TelaLogin({
   ];
 
   return (
-    <View style={styles.card}>
+    <KeyboardAvoidingView
+      style={styles.card}
+      behavior={comportamentoTeclado()}
+      enabled={Platform.OS !== 'web'}
+    >
       <ScrollView
         contentContainerStyle={styles.rolagem}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         bounces={false}
         showsVerticalScrollIndicator={false}
       >
@@ -206,7 +212,7 @@ export default function TelaLogin({
           </Pressable>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -215,7 +221,6 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     backgroundColor: cores.fundo,
-    overflow: 'hidden',
   },
   rolagem: {
     flexGrow: 1,

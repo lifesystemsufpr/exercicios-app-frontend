@@ -2,6 +2,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import {
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +15,7 @@ import {
 } from 'react-native';
 
 import { COR_FUNDO_AVATAR, imagemAvatar, ZOOM_AVATAR, type GeneroAvatar } from '../utils/avatar';
-import { useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
 
 export type { GeneroAvatar };
 
@@ -37,15 +40,36 @@ export default function TelaEscolhaAvatar({
   initialNomeAvatar = '',
 }: TelaEscolhaAvatarProps) {
   const { compacta } = useDimensoesTela();
+  const rolagemRef = React.useRef<ScrollView>(null);
+  const [tecladoAberto, setTecladoAberto] = React.useState(false);
   const [generoSelecionado, setGeneroSelecionado] = React.useState<GeneroAvatar | null>(
     initialGenero,
   );
   const [nomeAvatar, setNomeAvatar] = React.useState<string>(initialNomeAvatar);
 
+  React.useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+    const mostrar = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setTecladoAberto(true),
+    );
+    const ocultar = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setTecladoAberto(false),
+    );
+    return () => {
+      mostrar.remove();
+      ocultar.remove();
+    };
+  }, []);
+
   const nomeInformado = nomeAvatar.trim().length > 0;
   const podeContinuar =
     Boolean(generoSelecionado) && nomeInformado && Boolean(onContinue) && !isSubmitting;
-  const alturaImagem = compacta ? ALTURA_IMAGEM_AVATAR_COMPACTA : ALTURA_IMAGEM_AVATAR;
+  const alturaImagem =
+    tecladoAberto || compacta ? ALTURA_IMAGEM_AVATAR_COMPACTA : ALTURA_IMAGEM_AVATAR;
 
   const handleContinuar = () => {
     if (!podeContinuar || !onContinue || !generoSelecionado) {
@@ -55,10 +79,16 @@ export default function TelaEscolhaAvatar({
   };
 
   return (
-    <View style={styles.card}>
+    <KeyboardAvoidingView
+      style={styles.card}
+      behavior={comportamentoTeclado()}
+      enabled={Platform.OS !== 'web'}
+    >
       <ScrollView
+        ref={rolagemRef}
         contentContainerStyle={styles.rolagem}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         bounces={false}
         showsVerticalScrollIndicator={false}
       >
@@ -100,6 +130,7 @@ export default function TelaEscolhaAvatar({
                 onChangeText={setNomeAvatar}
                 autoCapitalize="words"
                 maxLength={40}
+                onFocus={() => rolagemRef.current?.scrollToEnd({ animated: true })}
               />
             </View>
           ) : null}
@@ -121,7 +152,7 @@ export default function TelaEscolhaAvatar({
           </Pressable>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -165,7 +196,6 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     backgroundColor: '#ffffff',
-    overflow: 'hidden',
   },
   rolagem: {
     flexGrow: 1,
