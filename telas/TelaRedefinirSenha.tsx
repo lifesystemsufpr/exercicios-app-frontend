@@ -15,7 +15,7 @@ import {
 
 import { formatCpf } from '../utils/formatCpf';
 import { dataNascimentoParaIso, formatDataNascimento } from '../utils/formatDataNascimento';
-import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useEncolherTipografia } from '../utils/layoutTela';
 
 type TelaRedefinirSenhaProps = {
   onSolicitarCodigo?: (
@@ -74,7 +74,7 @@ export default function TelaRedefinirSenha({
   isSubmitting,
   errorMessage,
 }: TelaRedefinirSenhaProps) {
-  const { compacta } = useDimensoesTela();
+  const compacta = useEncolherTipografia();
   const [cpf, setCpf] = React.useState('');
   const [dataNascimento, setDataNascimento] = React.useState('');
   const [novaSenha, setNovaSenha] = React.useState('');

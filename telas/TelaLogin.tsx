@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 
 import { formatCpf } from '../utils/formatCpf';
-import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useEncolherTipografia } from '../utils/layoutTela';
 
 type TelaLoginProps = {
   onSubmit?: (cpf: string, senha: string) => void | Promise<void>;
@@ -61,7 +61,7 @@ export default function TelaLogin({
   isSubmitting,
   errorMessage,
 }: TelaLoginProps) {
-  const { compacta } = useDimensoesTela();
+  const compacta = useEncolherTipografia();
   const [cpf, setCpf] = React.useState('');
   const [senha, setSenha] = React.useState('');
   const [senhaVisivel, setSenhaVisivel] = React.useState(false);

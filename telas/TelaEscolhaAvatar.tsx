@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 
 import { COR_FUNDO_AVATAR, imagemAvatar, ZOOM_AVATAR, type GeneroAvatar } from '../utils/avatar';
-import { comportamentoTeclado, useDimensoesTela } from '../utils/layoutTela';
+import { comportamentoTeclado, useEncolherTipografia } from '../utils/layoutTela';
 
 export type { GeneroAvatar };
 
@@ -39,7 +39,7 @@ export default function TelaEscolhaAvatar({
   initialGenero = null,
   initialNomeAvatar = '',
 }: TelaEscolhaAvatarProps) {
-  const { compacta } = useDimensoesTela();
+  const compacta = useEncolherTipografia();
   const rolagemRef = React.useRef<ScrollView>(null);
   const [tecladoAberto, setTecladoAberto] = React.useState(false);
   const [generoSelecionado, setGeneroSelecionado] = React.useState<GeneroAvatar | null>(

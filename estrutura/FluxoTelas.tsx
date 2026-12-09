@@ -734,8 +734,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   placeholderText: {
-    fontSize: 16,
-    lineHeight: 23,
+    fontSize: 18,
+    lineHeight: 25,
     color: '#5a647b',
     textAlign: 'center',
   },
@@ -816,17 +816,17 @@ const styles = StyleSheet.create({
     minWidth: 62,
   },
   tabIcon: {
-    fontSize: 20,
+    fontSize: 22,
     color: '#7d869c',
-    marginBottom: 2,
+    marginBottom: 4,
   },
   tabIconActive: {
     color: '#3b5cff',
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 16,
     color: '#707a90',
-    fontWeight: '500',
+    fontWeight: '600',
   },
   tabLabelActive: {
     color: '#3b5cff',

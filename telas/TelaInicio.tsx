@@ -686,10 +686,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   content: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 24,
-    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 28,
+    gap: 16,
   },
   loadingContainer: {
     flex: 1,
@@ -701,10 +701,10 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     color: '#556078',
-    fontSize: 16,
+    fontSize: 18,
   },
   errorTitle: {
-    fontSize: 19,
+    fontSize: 21,
     fontWeight: '700',
     color: '#20283b',
     marginBottom: 8,
@@ -713,8 +713,8 @@ const styles = StyleSheet.create({
   errorDescription: {
     textAlign: 'center',
     color: '#6b7388',
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 17,
+    lineHeight: 23,
   },
   retryButton: {
     marginTop: 20,
@@ -725,7 +725,7 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#ffffff',
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '700',
   },
   header: {
@@ -735,8 +735,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   saudacao: {
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 28,
+    lineHeight: 36,
     fontWeight: '800',
     color: '#20283b',
   },
@@ -766,8 +766,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
   },
   bannerTexto: {
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 17,
+    lineHeight: 23,
     fontWeight: '600',
     color: '#24307a',
   },
@@ -786,12 +786,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   calendarioTitulo: {
-    fontSize: 15,
+    fontSize: 20,
     fontWeight: '700',
     color: '#20283b',
   },
   calendarioSeta: {
-    fontSize: 20,
+    fontSize: 22,
     color: '#5e677d',
     paddingHorizontal: 8,
   },
@@ -801,9 +801,9 @@ const styles = StyleSheet.create({
   diaSemanaTexto: {
     flexBasis: '14.2857%',
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: 16,
     color: '#9099ac',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   diasGrid: {
     flexDirection: 'row',
@@ -819,9 +819,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   diaBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -836,7 +836,7 @@ const styles = StyleSheet.create({
     borderColor: '#3b5cff',
   },
   diaTexto: {
-    fontSize: 13,
+    fontSize: 16,
     color: '#3c4658',
   },
   diaTextoHoje: {
@@ -868,18 +868,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   treinoTitulo: {
-    fontSize: 15,
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: '700',
     color: '#20283b',
   },
   treinoSubtitulo: {
-    marginTop: 2,
-    fontSize: 12,
+    marginTop: 4,
+    fontSize: 17,
+    lineHeight: 23,
     color: '#5e677d',
   },
   treinoDetalhe: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 18,
+    lineHeight: 24,
     color: '#3c4658',
   },
   iniciarBotao: {
@@ -890,7 +893,7 @@ const styles = StyleSheet.create({
   },
   iniciarBotaoTexto: {
     color: '#ffffff',
-    fontSize: 15,
+    fontSize: 19,
     fontWeight: '700',
   },
   treinoConcluidoMensagem: {
@@ -901,8 +904,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     color: '#1f7a46',
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -928,13 +931,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   progressoTitulo: {
-    fontSize: 15,
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: '700',
     color: '#20283b',
   },
   progressoNivel: {
-    marginTop: 2,
-    fontSize: 13,
+    marginTop: 4,
+    fontSize: 18,
+    lineHeight: 24,
     color: '#5e677d',
   },
   progressoBarraFundo: {
@@ -950,8 +955,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#11a84f',
   },
   progressoTexto: {
-    marginTop: 6,
-    fontSize: 12,
+    marginTop: 8,
+    fontSize: 17,
+    lineHeight: 23,
     color: '#7a8298',
   },
   perguntaOverlay: {
@@ -969,14 +975,14 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   perguntaTitulo: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: '#20283b',
     marginBottom: 8,
   },
   perguntaTexto: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     color: '#5e677d',
     marginBottom: 20,
   },
@@ -994,7 +1000,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   perguntaBotaoNaoTexto: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
     color: '#20283b',
   },
@@ -1007,7 +1013,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   perguntaBotaoSimTexto: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
   },
