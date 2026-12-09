@@ -40,7 +40,7 @@ export default function TelaEscolhaAvatar({
   initialNomeAvatar = '',
 }: TelaEscolhaAvatarProps) {
   const compacta = useEncolherTipografia();
-  const rolagemRef = React.useRef<ScrollView>(null);
+  const rolagemRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [tecladoAberto, setTecladoAberto] = React.useState(false);
   const [generoSelecionado, setGeneroSelecionado] = React.useState<GeneroAvatar | null>(
     initialGenero,

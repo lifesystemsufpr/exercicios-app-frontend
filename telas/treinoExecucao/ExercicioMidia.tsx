@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, View, Text } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { useEvent } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { WebView } from 'react-native-webview';
 
 type ExercicioMidiaProps = {
@@ -87,7 +88,6 @@ export default function ExercicioMidia({
 }: ExercicioMidiaProps) {
   const taxaReproducao = typeof velocidade === 'number' && velocidade > 0 ? velocidade : 1;
   const [erroVideo, setErroVideo] = React.useState(false);
-  const nativeVideoRef = React.useRef<any>(null);
   const webVideoRef = React.useRef<any>(null);
   const isYouTube = videoUrl ? isYouTubeUrl(videoUrl) : false;
   const shouldLoopVideo =
@@ -98,20 +98,20 @@ export default function ExercicioMidia({
       : normalizeUrl(videoUrl)
     : undefined;
 
+  const marcarErroVideo = React.useCallback(() => setErroVideo(true), []);
+
   React.useEffect(() => {
     if (!videoUrl) {
       return;
     }
 
     if (isPaused) {
-      nativeVideoRef.current?.pauseAsync?.().catch(() => {});
       if (webVideoRef.current) {
         webVideoRef.current.pause?.();
       }
       return;
     }
 
-    nativeVideoRef.current?.playAsync?.().catch(() => {});
     if (webVideoRef.current) {
       webVideoRef.current.play?.().catch(() => {});
     }
@@ -174,16 +174,12 @@ export default function ExercicioMidia({
             onError={() => setErroVideo(true)}
           />
         ) : (
-          <Video
-            ref={nativeVideoRef}
-            source={{ uri: sourceUri }}
-            style={styles.video}
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={!isPaused}
-            isLooping={shouldLoopVideo}
-            rate={taxaReproducao}
-            shouldCorrectPitch
-            onError={() => setErroVideo(true)}
+          <VideoNativo
+            uri={sourceUri}
+            isPaused={isPaused}
+            loop={shouldLoopVideo}
+            taxaReproducao={taxaReproducao}
+            onErro={marcarErroVideo}
           />
         )
       ) : (
@@ -195,6 +191,49 @@ export default function ExercicioMidia({
         </View>
       )}
     </View>
+  );
+}
+
+type VideoNativoProps = {
+  uri: string;
+  isPaused: boolean;
+  loop: boolean;
+  taxaReproducao: number;
+  onErro: () => void;
+};
+
+// Player do expo-video (iOS/Android). Fica num componente próprio porque
+// useVideoPlayer é um hook e só deve existir quando há vídeo nativo a exibir.
+function VideoNativo({ uri, isPaused, loop, taxaReproducao, onErro }: VideoNativoProps) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.preservesPitch = true;
+  });
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+
+  React.useEffect(() => {
+    if (status === 'error') {
+      onErro();
+    }
+  }, [status, onErro]);
+
+  React.useEffect(() => {
+    player.loop = loop;
+  }, [player, loop]);
+
+  React.useEffect(() => {
+    player.playbackRate = taxaReproducao;
+  }, [player, taxaReproducao]);
+
+  React.useEffect(() => {
+    if (isPaused) {
+      player.pause();
+    } else {
+      player.play();
+    }
+  }, [player, isPaused]);
+
+  return (
+    <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} />
   );
 }
 

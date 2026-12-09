@@ -63,7 +63,7 @@ export default function TelaFeedback({
 }: TelaFeedbackProps) {
   const [selectedRating, setSelectedRating] = React.useState<number | null>(null);
   const [escala, setEscala] = React.useState({ largura: 0, altura: 0 });
-  const escalaRef = React.useRef<View>(null);
+  const escalaRef = React.useRef<React.ComponentRef<typeof View>>(null);
   const topoEscalaRef = React.useRef(0);
   const isRatingActive = selectedRating !== null;
 

@@ -66,7 +66,7 @@ export default function TelaLogin({
   const [senha, setSenha] = React.useState('');
   const [senhaVisivel, setSenhaVisivel] = React.useState(false);
   const [campoEmFoco, setCampoEmFoco] = React.useState<'cpf' | 'senha' | null>(null);
-  const senhaRef = React.useRef<TextInput>(null);
+  const senhaRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const podeEnviar = Boolean(onSubmit) && !isSubmitting;
   const temErro = Boolean(errorMessage);

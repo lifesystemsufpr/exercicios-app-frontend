@@ -86,9 +86,9 @@ export default function TelaRedefinirSenha({
   const [mostrarCodigo, setMostrarCodigo] = React.useState(false);
   const [codigo, setCodigo] = React.useState('');
 
-  const nascimentoRef = React.useRef<TextInput>(null);
-  const novaSenhaRef = React.useRef<TextInput>(null);
-  const confirmarSenhaRef = React.useRef<TextInput>(null);
+  const nascimentoRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const novaSenhaRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const confirmarSenhaRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const podeEnviar = Boolean(onSolicitarCodigo) && !isSubmitting;
   const mensagemErro = erroValidacao ?? errorMessage;
