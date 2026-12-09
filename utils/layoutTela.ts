@@ -12,9 +12,18 @@ export const PADDING_SHELL = 16;
 export type DimensoesTela = {
   larguraShell: number;
   alturaShell: number;
-  /** Telas baixas: reduzir paddings e tipografia generosa. */
+  /**
+   * Frame web baixo ou estreito. A execução do exercício usa este valor.
+   * Telas de leitura não devem encolher por causa dele no celular.
+   */
   compacta: boolean;
 };
+
+/** No celular a letra fica no tamanho normal. O encolhimento vale só no frame web. */
+export function useEncolherTipografia(): boolean {
+  const { compacta } = useDimensoesTela();
+  return Platform.OS === 'web' && compacta;
+}
 
 /** Sobe o conteúdo junto com o teclado. No navegador o sistema já faz isso. */
 export function comportamentoTeclado(): 'padding' | 'height' | undefined {
