@@ -96,7 +96,7 @@ export default function ModalPremios({ visivel, fase, onFechar }: ModalPremiosPr
 
 const styles = StyleSheet.create({
   fundo: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 10,
     backgroundColor: 'rgba(15, 20, 35, 0.55)',
     justifyContent: 'center',

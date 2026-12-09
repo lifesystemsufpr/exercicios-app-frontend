@@ -336,7 +336,7 @@ function ConteudoNovaFase({
 
 const styles = StyleSheet.create({
   fundo: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 20,
     backgroundColor: 'rgba(15, 20, 35, 0.55)',
     justifyContent: 'center',

@@ -111,7 +111,7 @@ export default function ModalFinalizarTreino({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(20, 24, 33, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',

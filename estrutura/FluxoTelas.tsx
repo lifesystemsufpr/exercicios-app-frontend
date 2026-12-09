@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   tabLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   tabLayerHidden: {
     display: 'none',
