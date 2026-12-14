@@ -131,6 +131,10 @@ export default function ExercicioMidia({
     aplicarVelocidadeWeb();
   }, [aplicarVelocidadeWeb, sourceUri]);
 
+  React.useEffect(() => {
+    setErroVideo(false);
+  }, [sourceUri]);
+
   return (
     <View style={styles.container}>
       {sourceUri && !erroVideo ? (
@@ -154,33 +158,33 @@ export default function ExercicioMidia({
               originWhitelist={['*']}
             />
           )
+        ) : Platform.OS === 'web' ? (
+          <video
+            ref={webVideoRef}
+            playsInline
+            muted
+            preload="metadata"
+            autoPlay={!isPaused}
+            loop={shouldLoopVideo}
+            src={sourceUri}
+            style={estiloVideoWeb}
+            onLoadedMetadata={() => {
+              aplicarVelocidadeWeb();
+            }}
+            onError={() => setErroVideo(true)}
+          />
         ) : (
-          Platform.OS === 'web' ? (
-            <video
-              ref={webVideoRef}
-              playsInline
-              muted
-              preload="metadata"
-              autoPlay={!isPaused}
-              loop={shouldLoopVideo}
-              src={sourceUri}
-              style={styles.video}
-              onLoadedMetadata={aplicarVelocidadeWeb}
-              onError={() => setErroVideo(true)}
-            />
-          ) : (
-            <Video
-              ref={nativeVideoRef}
-              source={{ uri: sourceUri }}
-              style={styles.video}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay={!isPaused}
-              isLooping={shouldLoopVideo}
-              rate={taxaReproducao}
-              shouldCorrectPitch
-              onError={() => setErroVideo(true)}
-            />
-          )
+          <Video
+            ref={nativeVideoRef}
+            source={{ uri: sourceUri }}
+            style={styles.video}
+            resizeMode={ResizeMode.CONTAIN}
+            shouldPlay={!isPaused}
+            isLooping={shouldLoopVideo}
+            rate={taxaReproducao}
+            shouldCorrectPitch
+            onError={() => setErroVideo(true)}
+          />
         )
       ) : (
         <View style={styles.placeholder}>
@@ -190,41 +194,42 @@ export default function ExercicioMidia({
           {videoUrl ? <Text style={styles.placeholderText}>{videoUrl}</Text> : null}
         </View>
       )}
-      {Platform.OS === 'web' && isYouTube ? (
-        <Text style={styles.debugText}>YouTube embed: {sourceUri}</Text>
-      ) : null}
     </View>
   );
 }
 
+// No navegador o <video> é um elemento HTML: precisa de altura explícita e object-fit,
+// senão um vídeo em pé fica com a altura original e só a parte de cima aparece.
+const estiloVideoWeb: React.CSSProperties = {
+  width: '100%',
+  height: '100%',
+  objectFit: 'contain',
+  display: 'block',
+};
+
 const styles = StyleSheet.create({
+  // O pai define a área; CONTAIN / object-fit:contain mantém proporção sem cortar.
   container: {
-    marginHorizontal: 20,
-    height: 260,
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
     borderRadius: 18,
-    backgroundColor: '#eceef2',
+    backgroundColor: '#3b3b3b',
     overflow: 'hidden',
   },
   video: {
-    flex: 1,
     width: '100%',
+    height: '100%',
   },
   placeholder: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 12,
   },
   placeholderText: {
-    color: '#7a7f8c',
+    color: '#c9ccd3',
     fontSize: 16,
     textAlign: 'center',
-  },
-  debugText: {
-    position: 'absolute',
-    bottom: 8,
-    left: 12,
-    right: 12,
-    fontSize: 11,
-    color: '#5f6773',
   },
 });

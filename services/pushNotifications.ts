@@ -1,6 +1,5 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { registrarTokenPush, removerTokenPush } from './treinoService';
@@ -9,28 +8,24 @@ import { registrarTokenPush, removerTokenPush } from './treinoService';
  * Registro do token Expo Push Notifications no backend (push "fora do app",
  * para o lembrete padrão, o lembrete repetido e o lembrete semanal).
  *
- * Observações importantes:
- * - Push remoto exige um dispositivo físico ou um build de desenvolvimento
- *   (EAS Build / expo-dev-client). O simulador iOS nunca recebe push remoto.
- * - A partir do SDK 53, o Expo Go deixou de suportar push remoto; para testar
- *   de ponta a ponta é necessário um "development build".
- * - `getExpoPushTokenAsync` precisa do `projectId` do EAS. Se o projeto ainda
- *   não tiver um `extra.eas.projectId` configurado (via `eas init`), o
- *   registro é pulado silenciosamente — o resto do app continua funcionando
- *   normalmente, só sem push.
+ * O módulo nativo só é carregado no login. Import estático no arranque fecha
+ * o app no Expo Go / quando o nativo não está ligado.
+ *
+ * Push remoto exige dispositivo físico ou development build (EAS).
+ * Sem `extra.eas.projectId`, o registro é pulado e o app segue sem push.
  */
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+type ModuloNotificacoes = typeof import('expo-notifications');
 
-async function configurarCanalAndroid(): Promise<void> {
+async function carregarNotificacoes(): Promise<ModuloNotificacoes | null> {
+  try {
+    return await import('expo-notifications');
+  } catch {
+    return null;
+  }
+}
+
+async function configurarCanalAndroid(Notifications: ModuloNotificacoes): Promise<void> {
   if (Platform.OS !== 'android') {
     return;
   }
@@ -56,7 +51,6 @@ function obterProjectId(): string | null {
 export async function registrarNotificacoesPush(participanteId: number): Promise<void> {
   try {
     if (!Device.isDevice) {
-      // Emuladores/simuladores não recebem push remoto da Expo.
       return;
     }
 
@@ -69,7 +63,26 @@ export async function registrarNotificacoesPush(participanteId: number): Promise
       return;
     }
 
-    await configurarCanalAndroid();
+    const Notifications = await carregarNotificacoes();
+    if (!Notifications) {
+      return;
+    }
+
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+        }),
+      });
+    } catch {
+      return;
+    }
+
+    await configurarCanalAndroid(Notifications);
 
     const permissaoAtual = await Notifications.getPermissionsAsync();
     let status = permissaoAtual.status;
@@ -89,7 +102,6 @@ export async function registrarNotificacoesPush(participanteId: number): Promise
       await registrarTokenPush(participanteId, expoPushToken);
     }
   } catch (error) {
-    // Falha ao registrar push nunca deve impedir o uso do app.
     console.warn(
       '[pushNotifications] Não foi possível registrar o token de notificações:',
       error instanceof Error ? error.message : error,
