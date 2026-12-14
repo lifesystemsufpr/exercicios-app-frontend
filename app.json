@@ -1,14 +1,14 @@
 {
   "expo": {
     "name": "Meraki",
-    "slug": "Meraki",
+    "slug": "exercicios_app_frontend",
     "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/meraki_icone.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/meraki_icone.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -20,7 +20,7 @@
       "package": "com.lifesystems.meraki",
       "versionCode": 2,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/meraki_icone.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
