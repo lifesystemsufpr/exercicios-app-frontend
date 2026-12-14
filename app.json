@@ -1,19 +1,16 @@
 {
   "expo": {
-    "name": "exercicios_app_frontend",
-    "slug": "exercicios_app_frontend",
+    "name": "Meraki",
+    "slug": "Meraki",
     "version": "1.0.1",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/meraki_icone.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
-    },
-    "extra": {
-      "apiUrl": "https://meraki.lifesystems.dev/api"
     },
     "ios": {
       "supportsTablet": true,
@@ -27,8 +24,7 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false,
-      "package": "com.lifesystems.meraki"
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -48,6 +44,7 @@
       "color": "#3b5cff"
     },
     "extra": {
+      "apiUrl": "https://meraki.lifesystems.dev/api",
       "eas": {
         "projectId": "76ff88b7-afd2-4e6f-853a-2d5ea65914e1"
       }
