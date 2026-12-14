@@ -21,7 +21,8 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.lifesystems.meraki"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,11 +34,17 @@
           "icon": "./assets/icon.png",
           "color": "#3b5cff"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "notification": {
       "icon": "./assets/icon.png",
       "color": "#3b5cff"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "76ff88b7-afd2-4e6f-853a-2d5ea65914e1"
+      }
     }
   }
 }
