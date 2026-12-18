@@ -1,6 +1,8 @@
 import type { ImageSourcePropType } from 'react-native';
 
-export type GeneroAvatar = 'FEMININO' | 'MASCULINO';
+import type { GeneroAvatar } from '../types/perfil';
+
+export type { GeneroAvatar };
 
 export const imagemAvatar: Record<GeneroAvatar, ImageSourcePropType> = {
   FEMININO: require('../assets/avatares/avatar_feminino.png'),

@@ -1,20 +1,23 @@
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { Feather } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import {
+  ActivityIndicator,
+  BackHandler,
   Platform,
-  SafeAreaView,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   buscarPerfilParticipante,
   buscarTreinoAtivoDoParticipante,
-  enviarFeedback,
   encerrarSessao,
+  enviarFeedback,
+  invalidarCacheSessao,
   login,
   redefinirSenha,
   salvarAvatar,
@@ -22,8 +25,19 @@ import {
   type GeneroAvatar,
   type ParticipanteLogado,
 } from '../services/treinoService';
-import { registrarNotificacoesPush, removerNotificacoesPush } from '../services/pushNotifications';
-import { aoExpirar, definirTokenSessao } from '../services/sessao';
+import {
+  ouvirRespostaNotificacao,
+  registrarNotificacoesPush,
+  removerNotificacoesPush,
+} from '../services/pushNotifications';
+import {
+  aoExpirar,
+  carregarSessaoPersistida,
+  definirTokenSessao,
+  limparSessaoPersistida,
+  salvarSessaoPersistida,
+} from '../services/sessao';
+import { preCarregarVideosTreino } from '../services/videoCache';
 import TelaEscolhaAvatar from '../telas/TelaEscolhaAvatar';
 import ModalPremiosTreino from '../telas/premios/ModalPremiosTreino';
 import TelaFeedback from '../telas/TelaFeedback';
@@ -38,36 +52,33 @@ import TelaLogin from '../telas/TelaLogin';
 import TelaPerfil from '../telas/TelaPerfil';
 import TelaRedefinirSenha from '../telas/TelaRedefinirSenha';
 import TelaTreinoExecucao from '../telas/TelaTreinoExecucao';
+import { ALVO_TOQUE_MINIMO, CORES, RAIOS } from '../theme/tokens';
 import type { ResultadoFeedback } from '../types/premios';
-import type { RegistroExecucao, TreinoDetalhadoDTO, TreinoExercicioDTO } from '../types/treino';
+import type { RegistroExecucao, TreinoDetalhadoDTO } from '../types/treino';
 import { PADDING_SHELL, useDimensoesTela } from '../utils/layoutTela';
+import {
+  calcularDuracaoTreinoSegundos,
+  calcularPercentualConcluido,
+  PERCENTUAL_MINIMO_SESSAO_VALIDA,
+} from '../utils/treino';
 
 type Etapa = 'login' | 'redefinirSenha' | 'escolhaAvatar' | 'app';
 type TrainingStep = 'intro' | 'execucao' | 'feedback';
 type Aba = 'inicio' | 'treino' | 'ranking' | 'perfil';
 
-const itensAba: Array<{ key: Aba; icon: string; label: string }> = [
-  { key: 'inicio', icon: '🏠', label: 'Início' },
-  { key: 'treino', icon: '🏋️', label: 'Treino' },
-  { key: 'ranking', icon: '🏆', label: 'Ranking' },
-  { key: 'perfil', icon: '👤', label: 'Perfil' },
+type IconeAba = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+const itensAba: readonly {
+  readonly key: Aba;
+  readonly icone: IconeAba;
+  readonly iconeAtivo: IconeAba;
+  readonly label: string;
+}[] = [
+  { key: 'inicio', icone: 'home-outline', iconeAtivo: 'home', label: 'Início' },
+  { key: 'treino', icone: 'dumbbell', iconeAtivo: 'dumbbell', label: 'Treino' },
+  { key: 'ranking', icone: 'trophy-outline', iconeAtivo: 'trophy', label: 'Ranking' },
+  { key: 'perfil', icone: 'account-outline', iconeAtivo: 'account', label: 'Perfil' },
 ];
-
-function calcularDuracaoSegundos(treino: TreinoDetalhadoDTO | null): number {
-  if (!treino) {
-    return 0;
-  }
-
-  if (typeof treino.duracaoEstimadaMinutos === 'number') {
-    return Math.max(0, treino.duracaoEstimadaMinutos * 60);
-  }
-
-  return treino.itens.reduce((total, item) => {
-    const execucao = item.duracaoEstimadaSegundos * item.series;
-    const descanso = item.descansoSegundos * Math.max(0, item.series - 1);
-    return total + execucao + descanso;
-  }, 0);
-}
 
 export default function FluxoTelas() {
   const { larguraShell, alturaShell } = useDimensoesTela();
@@ -77,7 +88,10 @@ export default function FluxoTelas() {
     [molduraWeb, larguraShell, alturaShell],
   );
 
+  const [restaurandoSessao, setRestaurandoSessao] = React.useState(true);
   const [etapa, setEtapa] = React.useState<Etapa>('login');
+  const [editandoAvatarOverlay, setEditandoAvatarOverlay] = React.useState(false);
+  const [redefinirDePerfil, setRedefinirDePerfil] = React.useState(false);
   const [abaAtiva, setAbaAtiva] = React.useState<Aba>('inicio');
   const [screenIndex, setScreenIndex] = React.useState<TrainingStep>('intro');
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
@@ -85,10 +99,10 @@ export default function FluxoTelas() {
   const [isSavingAvatar, setIsSavingAvatar] = React.useState(false);
   const [isSubmittingFeedback, setIsSubmittingFeedback] = React.useState(false);
   const [loginError, setLoginError] = React.useState<string | null>(null);
+  const [mensagemSucessoLogin, setMensagemSucessoLogin] = React.useState<string | null>(null);
   const [redefinirSenhaError, setRedefinirSenhaError] = React.useState<string | null>(null);
   const [avatarError, setAvatarError] = React.useState<string | null>(null);
   const [feedbackError, setFeedbackError] = React.useState<string | null>(null);
-  // Prêmios do treino recém-avaliado: abre o pop-up por cima da tela de ranking.
   const [premiosDoTreino, setPremiosDoTreino] = React.useState<ResultadoFeedback | null>(null);
   const [participante, setParticipante] = React.useState<ParticipanteLogado | null>(null);
   const [avatarGenero, setAvatarGenero] = React.useState<GeneroAvatar | null>(null);
@@ -97,14 +111,73 @@ export default function FluxoTelas() {
   const [treinoLoading, setTreinoLoading] = React.useState(true);
   const [treinoError, setTreinoError] = React.useState<string | null>(null);
   const [sessaoId, setSessaoId] = React.useState<number | null>(null);
-  // Vem da TelaInicio (que já busca /inicio). Usado pra aba "Treino" do menu
-  // inferior também respeitar 1 treino/dia e o limite de 3 treinos/semana,
-  // sem entrar na tela de instrução só pra descobrir o bloqueio no final.
   const [treinouHoje, setTreinouHoje] = React.useState(false);
   const [semanaCompleta, setSemanaCompleta] = React.useState(false);
-  /** Contagem local da semana (espelha engajamento); incrementa ao finalizar treino válido. */
   const [, setTreinosNaSemana] = React.useState(0);
   const [metaSemana, setMetaSemana] = React.useState(3);
+
+  const recarregarTreinoAtivo = React.useCallback(async (participanteId: number) => {
+    setTreinoLoading(true);
+    try {
+      const proximo = await buscarTreinoAtivoDoParticipante(participanteId);
+      setTreino(proximo);
+      setTreinoError(null);
+      void preCarregarVideosTreino(proximo.itens.map((item) => item.exercicio.videoUrl));
+    } catch (error) {
+      setTreinoError(error instanceof Error ? error.message : 'Erro ao carregar o próximo treino');
+    } finally {
+      setTreinoLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let ativo = true;
+    void (async () => {
+      try {
+        const sessaoSalva = await carregarSessaoPersistida();
+        if (!sessaoSalva || !ativo) {
+          return;
+        }
+        setParticipante(sessaoSalva);
+        try {
+          const perfil = await buscarPerfilParticipante(sessaoSalva.participanteId, {
+            forcarAtualizacao: true,
+          });
+          if (!ativo) {
+            return;
+          }
+          setAvatarGenero(perfil.avatarGenero);
+          setNomeAvatar(perfil.nomeAvatar ?? '');
+          setEtapa(perfil.avatarGenero ? 'app' : 'escolhaAvatar');
+          void recarregarTreinoAtivo(sessaoSalva.participanteId);
+        } catch {
+          // Sessão expirada (401) já dispara limparEstadoLocal; erro de rede mantém login.
+          if (!ativo) {
+            return;
+          }
+          await limparSessaoPersistida();
+          definirTokenSessao(null);
+          setParticipante(null);
+          setEtapa('login');
+        }
+      } finally {
+        if (ativo) {
+          setRestaurandoSessao(false);
+        }
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [recarregarTreinoAtivo]);
+
+  React.useEffect(() => {
+    return ouvirRespostaNotificacao(() => {
+      setEtapa((atual) => (atual === 'app' ? 'app' : atual));
+      setAbaAtiva('inicio');
+      setScreenIndex('intro');
+    });
+  }, []);
 
   const materiaisTreino = React.useMemo(() => {
     return (treino?.instrucao ?? '')
@@ -114,7 +187,7 @@ export default function FluxoTelas() {
   }, [treino]);
 
   const duracaoTotalTreinoSegundos = React.useMemo(
-    () => calcularDuracaoSegundos(treino),
+    () => calcularDuracaoTreinoSegundos(treino),
     [treino],
   );
 
@@ -128,7 +201,7 @@ export default function FluxoTelas() {
       fase: treino.fase,
       nivel: treino.nivel,
       quantidadeExercicios: treino.itens.length,
-      duracaoTotalSegundos: calcularDuracaoSegundos(treino),
+      duracaoTotalSegundos: calcularDuracaoTreinoSegundos(treino),
     };
   }, [treino]);
 
@@ -140,43 +213,131 @@ export default function FluxoTelas() {
     setScreenIndex('intro');
   };
 
-  const handleBackPress = () => {
+  const handleBackPress = React.useCallback(() => {
     if (screenIndex === 'feedback') {
-      setScreenIndex('execucao');
+      setFeedbackError(null);
+      setScreenIndex('intro');
+      setAbaAtiva('inicio');
       return;
     }
 
     if (screenIndex === 'execucao') {
       setScreenIndex('intro');
+      return;
     }
-  };
 
-  const recarregarTreinoAtivo = React.useCallback(async (participanteId: number) => {
-    try {
-      const proximo = await buscarTreinoAtivoDoParticipante(participanteId);
-      setTreino(proximo);
-      setTreinoError(null);
-    } catch (error) {
-      setTreinoError(error instanceof Error ? error.message : 'Erro ao carregar o próximo treino');
-    }
+    setAbaAtiva('inicio');
+  }, [screenIndex]);
+
+  const resetarEstadoLocal = React.useCallback(() => {
+    invalidarCacheSessao();
+    definirTokenSessao(null);
+    setParticipante(null);
+    setAvatarGenero(null);
+    setNomeAvatar('');
+    setEditandoAvatarOverlay(false);
+    setRedefinirDePerfil(false);
+    setTreino(null);
+    setTreinoLoading(true);
+    setTreinoError(null);
+    setSessaoId(null);
+    setTreinouHoje(false);
+    setSemanaCompleta(false);
+    setTreinosNaSemana(0);
+    setMetaSemana(3);
+    setPremiosDoTreino(null);
+    setAbaAtiva('inicio');
+    setScreenIndex('intro');
+    setLoginError(null);
+    setRedefinirSenhaError(null);
+    setAvatarError(null);
+    setFeedbackError(null);
+    setEtapa('login');
   }, []);
+
+  const handleLogout = React.useCallback(() => {
+    const participanteAtual = participante;
+    setMensagemSucessoLogin(null);
+    void (async () => {
+      if (participanteAtual) {
+        await removerNotificacoesPush(participanteAtual.participanteId);
+      }
+      await encerrarSessao();
+    })();
+    resetarEstadoLocal();
+  }, [participante, resetarEstadoLocal]);
+
+  React.useEffect(() => {
+    aoExpirar(() => {
+      setMensagemSucessoLogin(null);
+      resetarEstadoLocal();
+      setLoginError('Sua sessão expirou. Entre novamente para continuar.');
+    });
+    return () => aoExpirar(null);
+  }, [resetarEstadoLocal]);
+
+  React.useEffect(() => {
+    const assinatura = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (editandoAvatarOverlay) {
+        setAvatarError(null);
+        setEditandoAvatarOverlay(false);
+        return true;
+      }
+      if (etapa === 'redefinirSenha') {
+        setRedefinirSenhaError(null);
+        if (redefinirDePerfil && participante) {
+          setRedefinirDePerfil(false);
+          setEtapa('app');
+        } else {
+          setEtapa('login');
+        }
+        return true;
+      }
+      if (etapa === 'escolhaAvatar') {
+        if (avatarGenero) {
+          setAvatarError(null);
+          setEtapa('app');
+        }
+        return true;
+      }
+      if (etapa === 'app') {
+        if (abaAtiva === 'treino' && screenIndex === 'execucao') {
+          return false;
+        }
+        if (abaAtiva === 'treino') {
+          handleBackPress();
+          return true;
+        }
+        if (abaAtiva !== 'inicio') {
+          setAbaAtiva('inicio');
+          return true;
+        }
+      }
+      return false;
+    });
+    return () => assinatura.remove();
+  }, [
+    abaAtiva,
+    avatarGenero,
+    editandoAvatarOverlay,
+    etapa,
+    handleBackPress,
+    participante,
+    redefinirDePerfil,
+    screenIndex,
+  ]);
 
   const handleTreinoFinish = (registro: RegistroExecucao, sessaoIdFinalizada: number | null) => {
     setSessaoId(sessaoIdFinalizada);
+    const percentual = calcularPercentualConcluido(registro.itens, treino);
 
-    const totalSeries = treino?.itens.reduce((soma, item) => soma + item.series, 0) ?? 0;
-    const concluidas = Object.values(registro.itens).filter((s) => s === 'concluida').length;
-    const percentual = totalSeries === 0 ? 0 : (concluidas / totalSeries) * 100;
-
-    // Feedback OMNI/PSE só para treino válido (≥50%). Abaixo disso, finaliza e volta à intro.
-    if (percentual < 50) {
+    if (percentual < PERCENTUAL_MINIMO_SESSAO_VALIDA) {
       setScreenIndex('intro');
       setAbaAtiva('inicio');
       return;
     }
 
     setTreinouHoje(true);
-    // Atualiza meta semanal na hora (sem esperar novo GET /inicio).
     setTreinosNaSemana((atual) => {
       const proximos = Math.min(atual + 1, metaSemana);
       setSemanaCompleta(proximos >= metaSemana);
@@ -199,7 +360,6 @@ export default function FluxoTelas() {
       setScreenIndex('intro');
       setAbaAtiva('ranking');
 
-      // Após sessão válida, busca o próximo treino da sequência (A→B→C→A…).
       if (participante) {
         void recarregarTreinoAtivo(participante.participanteId);
       }
@@ -212,6 +372,73 @@ export default function FluxoTelas() {
     }
   };
 
+  const salvarAvatarDoParticipante = async (genero: GeneroAvatar, nome: string) => {
+    if (!participante) {
+      setAvatarGenero(genero);
+      setNomeAvatar(nome);
+      setAvatarError(null);
+      setEditandoAvatarOverlay(false);
+      setEtapa('app');
+      return;
+    }
+
+    try {
+      setIsSavingAvatar(true);
+      await salvarAvatar(participante.participanteId, genero, nome);
+      setAvatarGenero(genero);
+      setNomeAvatar(nome);
+      setAvatarError(null);
+      const atualizado: ParticipanteLogado = { ...participante, avatarConfigurado: true };
+      setParticipante(atualizado);
+      await salvarSessaoPersistida(atualizado);
+      setEditandoAvatarOverlay(false);
+      setEtapa('app');
+      void recarregarTreinoAtivo(participante.participanteId);
+    } catch (error) {
+      setAvatarError(
+        error instanceof Error ? error.message : 'Não foi possível salvar o avatar.',
+      );
+    } finally {
+      setIsSavingAvatar(false);
+    }
+  };
+
+  const renderCartaoTreinoBloqueado = (
+    titulo: string,
+    mensagem: string,
+    iconeBadge: 'calendar' | 'sun',
+    textoBadge: string,
+  ) => (
+    <View style={styles.treinoConcluidoTela}>
+      <View style={styles.treinoConcluidoCartao}>
+        <View style={styles.treinoConcluidoIconeWrap}>
+          <Feather name="check" size={36} color="#ffffff" />
+        </View>
+        <Text style={styles.treinoConcluidoTitulo}>{titulo}</Text>
+        <Text style={styles.treinoConcluidoMensagem}>{mensagem}</Text>
+        <View style={styles.treinoConcluidoBadge}>
+          <Feather name={iconeBadge} size={16} color={CORES.sucessoTexto} />
+          <Text style={styles.treinoConcluidoBadgeTexto}>{textoBadge}</Text>
+        </View>
+        <Pressable
+          style={({ pressed }) => [styles.treinoConcluidoBotao, pressed && styles.pressionado]}
+          onPress={() => setAbaAtiva('ranking')}
+          accessibilityRole="button"
+          accessibilityLabel="Ver meu progresso e ranking"
+        >
+          <Text style={styles.treinoConcluidoBotaoTexto}>Ver meu progresso e ranking</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const renderPlaceholder = (titulo: string, descricao: string) => (
+    <View style={styles.placeholder}>
+      <Text style={styles.placeholderTitle}>{titulo}</Text>
+      <Text style={styles.placeholderText}>{descricao}</Text>
+    </View>
+  );
+
   const renderTreino = () => {
     if (!treino) {
       return renderPlaceholder(
@@ -222,151 +449,82 @@ export default function FluxoTelas() {
       );
     }
 
-    // Regras: máx. 3 treinos/semana e 1 treino/dia. Se chegou pela aba "Treino"
-    // (sem passar pelo card da Início), barra aqui antes da instrução.
     if (semanaCompleta && screenIndex === 'intro') {
-      return (
-        <View style={styles.treinoConcluidoTela}>
-          <View style={styles.treinoConcluidoCartao}>
-            <View style={styles.treinoConcluidoIconeWrap}>
-              <Feather name="check" size={36} color="#ffffff" />
-            </View>
-            <Text style={styles.treinoConcluidoTitulo}>Semana completa</Text>
-            <Text style={styles.treinoConcluidoMensagem}>{MENSAGEM_LIMITE_TREINOS_SEMANA}</Text>
-            <View style={styles.treinoConcluidoBadge}>
-              <Feather name="calendar" size={14} color="#1f7a46" />
-              <Text style={styles.treinoConcluidoBadgeTexto}>Volte na segunda</Text>
-            </View>
-          </View>
-        </View>
+      return renderCartaoTreinoBloqueado(
+        'Semana completa',
+        MENSAGEM_LIMITE_TREINOS_SEMANA,
+        'calendar',
+        'Volte na segunda',
       );
     }
 
     if (treinouHoje && screenIndex === 'intro') {
-      return (
-        <View style={styles.treinoConcluidoTela}>
-          <View style={styles.treinoConcluidoCartao}>
-            <View style={styles.treinoConcluidoIconeWrap}>
-              <Feather name="check" size={36} color="#ffffff" />
-            </View>
-            <Text style={styles.treinoConcluidoTitulo}>Treino de hoje concluído</Text>
-            <Text style={styles.treinoConcluidoMensagem}>{MENSAGEM_TREINO_CONCLUIDO_HOJE}</Text>
-            <View style={styles.treinoConcluidoBadge}>
-              <Feather name="sun" size={14} color="#1f7a46" />
-              <Text style={styles.treinoConcluidoBadgeTexto}>Volte amanhã</Text>
-            </View>
-          </View>
-        </View>
+      return renderCartaoTreinoBloqueado(
+        'Treino de hoje concluído',
+        MENSAGEM_TREINO_CONCLUIDO_HOJE,
+        'sun',
+        'Volte amanhã',
       );
     }
 
     return (
-    <View style={styles.trainingArea}>
-      <View style={styles.screensRow}>
-        {screenIndex === 'feedback' ? (
-          <TelaFeedback
-            onBackPress={handleBackPress}
-            onSubmit={handleFeedbackSubmit}
-            isSubmitting={isSubmittingFeedback}
-            errorMessage={feedbackError}
-            nomeTreino={treino.nome}
-            fase={treino.fase}
-            nivel={treino.nivel}
-            quantidadeExercicios={treino.itens.length}
-            duracaoTotalSegundos={duracaoTotalTreinoSegundos}
-          />
-        ) : screenIndex === 'execucao' ? (
-          <View style={styles.phoneBoundary}>
-            {participante ? (
-              <TelaTreinoExecucao
-                treino={treino}
-                participanteId={participante.participanteId}
-                onFinish={handleTreinoFinish}
-                onBackPress={handleBackPress}
-              />
-            ) : (
-              <View style={styles.phoneBoundaryPlaceholder}>
-                <Text style={styles.placeholderText}>Faça login para iniciar o treino.</Text>
-              </View>
-            )}
-          </View>
-        ) : (
-          <TelaInstrucao
-            emoji={avatarGenero === 'MASCULINO' ? '🏋️' : avatarGenero === 'FEMININO' ? '🧘‍♀️' : '🤖'}
-            materiais={materiaisTreino}
-            nomeTreino={treino.nome}
-            quantidadeExercicios={treino.itens.length}
-            duracaoTotalSegundos={duracaoTotalTreinoSegundos}
-            primaryLabel={treinoLoading ? 'Carregando...' : 'Iniciar treino'}
-            primaryVariant="solid"
-            onBackPress={handleBackPress}
-            onPrimaryPress={() => setScreenIndex('execucao')}
-          />
-        )}
+      <View style={styles.trainingArea}>
+        <View style={styles.screensRow}>
+          {screenIndex === 'feedback' ? (
+            <TelaFeedback
+              onSubmit={handleFeedbackSubmit}
+              onSair={handleBackPress}
+              isSubmitting={isSubmittingFeedback}
+              errorMessage={feedbackError}
+            />
+          ) : screenIndex === 'execucao' ? (
+            <View style={styles.phoneBoundary}>
+              {participante ? (
+                <TelaTreinoExecucao
+                  treino={treino}
+                  participanteId={participante.participanteId}
+                  onFinish={handleTreinoFinish}
+                  onBackPress={handleBackPress}
+                />
+              ) : (
+                <View style={styles.phoneBoundaryPlaceholder}>
+                  <Text style={styles.placeholderText}>Faça login para iniciar o treino.</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <TelaInstrucao
+              avatarGenero={avatarGenero}
+              materiais={materiaisTreino}
+              nomeTreino={treino.nome}
+              quantidadeExercicios={treino.itens.length}
+              duracaoTotalSegundos={duracaoTotalTreinoSegundos}
+              primaryLabel={treinoLoading ? 'Carregando...' : 'Iniciar treino'}
+              disabled={treinoLoading}
+              onBackPress={handleBackPress}
+              onPrimaryPress={() => setScreenIndex('execucao')}
+            />
+          )}
+        </View>
       </View>
-    </View>
     );
   };
 
-  const handleLogout = React.useCallback(() => {
-    const participanteAtual = participante;
-    void (async () => {
-      if (participanteAtual) {
-        await removerNotificacoesPush(participanteAtual.participanteId);
-      }
-      await encerrarSessao();
-    })();
-    setParticipante(null);
-    setAvatarGenero(null);
-    setNomeAvatar('');
-    setTreino(null);
-    setTreinoError(null);
-    setSessaoId(null);
-    setTreinouHoje(false);
-    setSemanaCompleta(false);
-    setTreinosNaSemana(0);
-    setMetaSemana(3);
-    setAbaAtiva('treino');
-    setScreenIndex('intro');
-    setLoginError(null);
-    setEtapa('login');
-  }, [participante]);
-
-  const limparEstadoLocal = React.useCallback(() => {
-    definirTokenSessao(null);
-    setParticipante(null);
-    setAvatarGenero(null);
-    setNomeAvatar('');
-    setTreino(null);
-    setTreinoError(null);
-    setSessaoId(null);
-    setTreinouHoje(false);
-    setSemanaCompleta(false);
-    setTreinosNaSemana(0);
-    setMetaSemana(3);
-    setAbaAtiva('treino');
-    setScreenIndex('intro');
-    setLoginError(null);
-    setEtapa('login');
-  }, []);
-
-  React.useEffect(() => {
-    aoExpirar(() => {
-      limparEstadoLocal();
-    });
-    return () => aoExpirar(null);
-  }, [limparEstadoLocal]);
-
-  const renderPlaceholder = (titulo: string, descricao: string) => (
-    <View style={styles.placeholder}>
-      <Text style={styles.placeholderTitle}>{titulo}</Text>
-      <Text style={styles.placeholderText}>{descricao}</Text>
-    </View>
-  );
+  if (restaurandoSessao) {
+    return (
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={styles.placeholder}>
+          <ActivityIndicator size="large" color={CORES.primaria} />
+          <Text style={styles.placeholderText}>Carregando Meraki...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (etapa === 'login') {
     return (
-      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
           <View
@@ -379,15 +537,28 @@ export default function FluxoTelas() {
             <TelaLogin
               isSubmitting={isLoggingIn}
               errorMessage={loginError}
-              onForgotPasswordPress={() => setEtapa('redefinirSenha')}
+              successMessage={mensagemSucessoLogin}
+              onClearFeedback={() => {
+                setLoginError(null);
+                setMensagemSucessoLogin(null);
+              }}
+              onForgotPasswordPress={() => {
+                setLoginError(null);
+                setMensagemSucessoLogin(null);
+                setRedefinirSenhaError(null);
+                setRedefinirDePerfil(false);
+                setEtapa('redefinirSenha');
+              }}
               onSubmit={async (cpf, senha) => {
                 try {
                   setIsLoggingIn(true);
+                  setMensagemSucessoLogin(null);
                   const participanteLogado = await login(cpf, senha);
                   setLoginError(null);
                   setParticipante(participanteLogado);
+                  setAbaAtiva('inicio');
+                  setScreenIndex('intro');
 
-                  // Lembrete padrão, lembrete repetido e lembrete semanal (push fora do app).
                   void registrarNotificacoesPush(participanteLogado.participanteId);
 
                   if (!participanteLogado.avatarConfigurado) {
@@ -403,20 +574,7 @@ export default function FluxoTelas() {
                     setEtapa('app');
                   }
 
-                  setTreinoLoading(true);
-                  setTreinoError(null);
-                  try {
-                    const treinoDoParticipante = await buscarTreinoAtivoDoParticipante(
-                      participanteLogado.participanteId,
-                    );
-                    setTreino(treinoDoParticipante);
-                  } catch (error) {
-                    setTreinoError(
-                      error instanceof Error ? error.message : 'Erro ao carregar o treino',
-                    );
-                  } finally {
-                    setTreinoLoading(false);
-                  }
+                  void recarregarTreinoAtivo(participanteLogado.participanteId);
                 } catch (error) {
                   setLoginError(error instanceof Error ? error.message : 'Não foi possível entrar.');
                 } finally {
@@ -432,7 +590,7 @@ export default function FluxoTelas() {
 
   if (etapa === 'redefinirSenha') {
     return (
-      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
           <View
@@ -445,7 +603,16 @@ export default function FluxoTelas() {
             <TelaRedefinirSenha
               isSubmitting={isResettingPassword}
               errorMessage={redefinirSenhaError}
-              onBackPress={() => setEtapa('login')}
+              onClearError={() => setRedefinirSenhaError(null)}
+              onBackPress={() => {
+                setRedefinirSenhaError(null);
+                if (redefinirDePerfil && participante) {
+                  setRedefinirDePerfil(false);
+                  setEtapa('app');
+                } else {
+                  setEtapa('login');
+                }
+              }}
               onSolicitarCodigo={async (cpf, dataNascimento) => {
                 setIsResettingPassword(true);
                 try {
@@ -465,7 +632,15 @@ export default function FluxoTelas() {
                   setIsResettingPassword(true);
                   await redefinirSenha(cpf, novaSenha, confirmacaoSenha, codigo);
                   setRedefinirSenhaError(null);
-                  setEtapa('login');
+                  if (redefinirDePerfil && participante) {
+                    setRedefinirDePerfil(false);
+                    setEtapa('app');
+                  } else {
+                    setMensagemSucessoLogin(
+                      'Senha redefinida com sucesso! Agora entre com sua nova senha.',
+                    );
+                    setEtapa('login');
+                  }
                 } catch (error) {
                   setRedefinirSenhaError(
                     error instanceof Error ? error.message : 'Os dados informados não conferem',
@@ -483,8 +658,9 @@ export default function FluxoTelas() {
   }
 
   if (etapa === 'escolhaAvatar') {
+    const primeiroAcessoObrigatorio = !avatarGenero;
     return (
-      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
+      <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <View style={[styles.modalScreen, molduraWeb && styles.modalScreenWeb]}>
           <View
@@ -499,33 +675,15 @@ export default function FluxoTelas() {
               errorMessage={avatarError}
               initialGenero={avatarGenero}
               initialNomeAvatar={nomeAvatar}
-              onBackPress={() => setEtapa(participante ? 'app' : 'login')}
-              onContinue={async (genero, nome) => {
-                if (participante) {
-                  try {
-                    setIsSavingAvatar(true);
-                    await salvarAvatar(participante.participanteId, genero, nome);
-                    setAvatarGenero(genero);
-                    setNomeAvatar(nome);
-                    setAvatarError(null);
-                    setEtapa('app');
-                    void recarregarTreinoAtivo(participante.participanteId);
-                  } catch (error) {
-                    setAvatarError(
-                      error instanceof Error
-                        ? error.message
-                        : 'Não foi possível salvar o avatar.',
-                    );
-                  } finally {
-                    setIsSavingAvatar(false);
-                  }
-                } else {
-                  setAvatarGenero(genero);
-                  setNomeAvatar(nome);
-                  setAvatarError(null);
-                  setEtapa('app');
-                }
-              }}
+              onBackPress={
+                primeiroAcessoObrigatorio
+                  ? undefined
+                  : () => {
+                      setAvatarError(null);
+                      setEtapa('app');
+                    }
+              }
+              onContinue={salvarAvatarDoParticipante}
             />
           </View>
         </View>
@@ -533,10 +691,11 @@ export default function FluxoTelas() {
     );
   }
 
-  const escondeBottomBar = abaAtiva === 'treino' && screenIndex !== 'intro';
+  const escondeBottomBar =
+    editandoAvatarOverlay || (abaAtiva === 'treino' && screenIndex !== 'intro');
 
   return (
-    <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]}>
+    <SafeAreaView style={[styles.appShell, !molduraWeb && styles.appShellNativo]} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
 
       <View style={[styles.phoneShellWrap, molduraWeb && styles.phoneShellWrapWeb]}>
@@ -578,7 +737,8 @@ export default function FluxoTelas() {
                   proximoTreinoCarregando={treinoLoading}
                   onIniciarTreino={handleIniciarTreinoPelaHome}
                   onAbrirPerfil={() => setAbaAtiva('perfil')}
-                  visivel={abaAtiva === 'inicio'}
+                  onAbrirRanking={() => setAbaAtiva('ranking')}
+                  visivel={abaAtiva === 'inicio' && !editandoAvatarOverlay}
                   onTreinouHojeChange={setTreinouHoje}
                   onSemanaChange={({ completa, realizados, meta }) => {
                     setSemanaCompleta(completa);
@@ -586,9 +746,10 @@ export default function FluxoTelas() {
                     setMetaSemana(meta);
                   }}
                   onRefazerRespondido={() => {
-                    if (participante) {
-                      void recarregarTreinoAtivo(participante.participanteId);
-                    }
+                    void recarregarTreinoAtivo(participante.participanteId);
+                  }}
+                  onPullRefresh={() => {
+                    void recarregarTreinoAtivo(participante.participanteId);
                   }}
                 />
               </View>
@@ -600,38 +761,74 @@ export default function FluxoTelas() {
               >
                 <TelaPerfil
                   participanteId={participante.participanteId}
-                  onAlterarAvatar={() => setEtapa('escolhaAvatar')}
+                  onAlterarAvatar={() => {
+                    setAvatarError(null);
+                    setEditandoAvatarOverlay(true);
+                  }}
+                  onAlterarSenha={() => {
+                    setRedefinirSenhaError(null);
+                    setRedefinirDePerfil(true);
+                    setEtapa('redefinirSenha');
+                  }}
                   onLogout={handleLogout}
-                  visivel={abaAtiva === 'perfil'}
+                  visivel={abaAtiva === 'perfil' && !editandoAvatarOverlay}
                 />
               </View>
             )}
+
+            {editandoAvatarOverlay ? (
+              <View style={styles.avatarOverlayLayer}>
+                <TelaEscolhaAvatar
+                  isSubmitting={isSavingAvatar}
+                  errorMessage={avatarError}
+                  initialGenero={avatarGenero}
+                  initialNomeAvatar={nomeAvatar}
+                  onBackPress={() => {
+                    setAvatarError(null);
+                    setEditandoAvatarOverlay(false);
+                  }}
+                  onContinue={salvarAvatarDoParticipante}
+                />
+              </View>
+            ) : null}
           </View>
 
           {!escondeBottomBar && (
-            <View style={styles.tabBar}>
+            <View style={styles.tabBar} accessibilityRole="tablist">
               {itensAba.map((item) => {
                 const ativo = item.key === abaAtiva;
                 return (
-                  <TouchableOpacity
+                  <Pressable
                     key={item.key}
-                    style={styles.tabButton}
+                    style={({ pressed }) => [
+                      styles.tabButton,
+                      ativo && styles.tabButtonActive,
+                      pressed && styles.pressionado,
+                    ]}
                     onPress={() => setAbaAtiva(item.key)}
-                    activeOpacity={0.85}
+                    accessibilityRole="tab"
+                    accessibilityLabel={item.label}
+                    accessibilityState={{ selected: ativo }}
                   >
-                    <Text style={[styles.tabIcon, ativo && styles.tabIconActive]}>
-                      {item.icon}
-                    </Text>
+                    <MaterialCommunityIcons
+                      name={ativo ? item.iconeAtivo : item.icone}
+                      size={24}
+                      color={ativo ? CORES.primaria : CORES.textoSecundario}
+                      importantForAccessibility="no"
+                    />
                     <Text style={[styles.tabLabel, ativo && styles.tabLabelActive]}>
                       {item.label}
                     </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 );
               })}
             </View>
           )}
 
-          <ModalPremiosTreino resultado={premiosDoTreino} onFechar={() => setPremiosDoTreino(null)} />
+          <ModalPremiosTreino
+            resultado={premiosDoTreino}
+            onFechar={() => setPremiosDoTreino(null)}
+          />
         </View>
       </View>
     </SafeAreaView>
@@ -641,10 +838,10 @@ export default function FluxoTelas() {
 const styles = StyleSheet.create({
   appShell: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: CORES.fundoPagina,
   },
   appShellNativo: {
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   phoneShellWrap: {
     flex: 1,
@@ -656,7 +853,7 @@ const styles = StyleSheet.create({
     paddingVertical: PADDING_SHELL,
   },
   phoneShell: {
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
     flexDirection: 'column',
   },
   phoneShellNativo: {
@@ -691,6 +888,11 @@ const styles = StyleSheet.create({
   tabLayerHidden: {
     display: 'none',
   },
+  avatarOverlayLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    backgroundColor: CORES.fundoBranco,
+  },
   modalScreen: {
     flex: 1,
   },
@@ -717,7 +919,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
     paddingHorizontal: 24,
   },
   placeholder: {
@@ -725,18 +927,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 30,
+    gap: 12,
   },
   placeholderTitle: {
-    fontSize: 28,
-    lineHeight: 33,
-    color: '#20293a',
+    fontSize: 26,
+    lineHeight: 32,
+    color: CORES.textoPrincipal,
     fontWeight: '800',
-    marginBottom: 8,
   },
   placeholderText: {
-    fontSize: 18,
-    lineHeight: 25,
-    color: '#5a647b',
+    fontSize: 17,
+    lineHeight: 24,
+    color: CORES.textoSecundario,
     textAlign: 'center',
   },
   treinoConcluidoTela: {
@@ -747,15 +949,15 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   treinoConcluidoCartao: {
-    borderRadius: 20,
-    backgroundColor: '#ffffff',
+    borderRadius: RAIOS.grande,
+    backgroundColor: CORES.fundoBranco,
     borderWidth: 1,
-    borderColor: '#c9ecd7',
+    borderColor: CORES.sucessoBorda,
     paddingHorizontal: 22,
     paddingTop: 28,
-    paddingBottom: 26,
+    paddingBottom: 24,
     alignItems: 'center',
-    shadowColor: '#1f7a46',
+    shadowColor: CORES.sucessoTexto,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
@@ -765,7 +967,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#11a84f',
+    backgroundColor: CORES.sucesso,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
@@ -774,14 +976,14 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '800',
-    color: '#1d2433',
+    color: CORES.textoPrincipal,
     textAlign: 'center',
     marginBottom: 12,
   },
   treinoConcluidoMensagem: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: '#4a5568',
+    fontSize: 16,
+    lineHeight: 23,
+    color: CORES.textoSecundario,
     textAlign: 'center',
     marginBottom: 18,
   },
@@ -789,47 +991,68 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#eafaf0',
+    backgroundColor: CORES.sucessoClaro,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: '#bdeccf',
+    borderColor: CORES.sucessoBorda,
+    marginBottom: 18,
   },
   treinoConcluidoBadgeTexto: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#1f7a46',
+    color: CORES.sucessoTexto,
+  },
+  treinoConcluidoBotao: {
+    width: '100%',
+    minHeight: ALVO_TOQUE_MINIMO,
+    borderRadius: RAIOS.pilula,
+    backgroundColor: CORES.primaria,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  treinoConcluidoBotaoTexto: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   tabBar: {
     borderTopWidth: 1,
-    borderColor: '#e7ebf4',
-    backgroundColor: '#ffffff',
-    paddingTop: 8,
-    paddingBottom: 12,
-    paddingHorizontal: 6,
+    borderColor: CORES.borda,
+    backgroundColor: CORES.fundoBranco,
+    paddingTop: 6,
+    paddingBottom: 8,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     justifyContent: 'space-around',
+    gap: 4,
   },
   tabButton: {
+    flex: 1,
+    minHeight: 54,
+    borderRadius: RAIOS.medio,
     alignItems: 'center',
-    minWidth: 62,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    gap: 2,
   },
-  tabIcon: {
-    fontSize: 22,
-    color: '#7d869c',
-    marginBottom: 4,
-  },
-  tabIconActive: {
-    color: '#3b5cff',
+  tabButtonActive: {
+    backgroundColor: CORES.primariaClara,
   },
   tabLabel: {
-    fontSize: 16,
-    color: '#707a90',
+    fontSize: 14,
+    color: CORES.textoSecundario,
     fontWeight: '600',
   },
   tabLabelActive: {
-    color: '#3b5cff',
-    fontWeight: '700',
+    color: CORES.primaria,
+    fontWeight: '800',
+  },
+  pressionado: {
+    opacity: 0.8,
   },
 });

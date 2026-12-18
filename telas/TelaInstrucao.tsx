@@ -1,384 +1,277 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { ALVO_TOQUE_MINIMO, CORES, RAIOS } from '../theme/tokens';
+import type { GeneroAvatar } from '../types/perfil';
+import { formatarDuracaoEstimada } from '../utils/treino';
+import AvatarImagem from './AvatarImagem';
 
 type TelaInstrucaoProps = {
-  emoji: string;
-  primaryLabel: string;
-  primaryVariant?: 'outline' | 'solid';
-  materiais: string[];
-  nomeTreino: string;
-  quantidadeExercicios: number;
-  duracaoTotalSegundos: number;
-  onBackPress?: () => void;
-  onPrimaryPress?: () => void;
+  readonly avatarGenero: GeneroAvatar | null;
+  readonly primaryLabel: string;
+  readonly materiais: string[];
+  readonly nomeTreino: string;
+  readonly quantidadeExercicios: number;
+  readonly duracaoTotalSegundos: number;
+  readonly disabled?: boolean;
+  readonly onBackPress?: () => void;
+  readonly onPrimaryPress?: () => void;
 };
 
-const TOTAL_CARDS = 2;
-
-function formatarDuracao(segundos: number): string {
-  if (!Number.isFinite(segundos) || segundos <= 0) {
-    return '~';
-  }
-  const minutos = Math.round(segundos / 60);
-  if (minutos < 60) {
-    return `~${minutos} min`;
-  }
-  const horas = Math.floor(minutos / 60);
-  const restoMin = minutos % 60;
-  return restoMin === 0 ? `~${horas}h` : `~${horas}h${restoMin}min`;
-}
-
 export default function TelaInstrucao({
-  emoji,
+  avatarGenero,
   primaryLabel,
-  primaryVariant = 'solid',
   materiais,
   nomeTreino,
   quantidadeExercicios,
   duracaoTotalSegundos,
+  disabled = false,
   onBackPress,
   onPrimaryPress,
 }: TelaInstrucaoProps) {
-  const [cardAtivo, setCardAtivo] = React.useState<number>(0);
-
-  const irParaProximoCard = React.useCallback(() => {
-    setCardAtivo((atual) => Math.min(atual + 1, TOTAL_CARDS - 1));
-  }, []);
-
-  const irParaCardAnterior = React.useCallback(() => {
-    setCardAtivo((atual) => Math.max(atual - 1, 0));
-  }, []);
-
-  const handleBack = React.useCallback(() => {
-    if (cardAtivo > 0) {
-      irParaCardAnterior();
-      return;
-    }
-    onBackPress?.();
-  }, [cardAtivo, irParaCardAnterior, onBackPress]);
-
-  const handlePrimary = React.useCallback(() => {
-    if (cardAtivo < TOTAL_CARDS - 1) {
-      irParaProximoCard();
-      return;
-    }
-    onPrimaryPress?.();
-  }, [cardAtivo, irParaProximoCard, onPrimaryPress]);
-
-  const panResponder = React.useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gestureState) =>
-          Math.abs(gestureState.dx) > 8 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
-        onPanResponderRelease: (_, gestureState) => {
-          if (gestureState.dx > 50) {
-            handleBack();
-            return;
-          }
-          if (gestureState.dx < -50) {
-            handlePrimary();
-          }
-        },
-      }),
-    [handleBack, handlePrimary],
-  );
-
-  const noUltimoCard = cardAtivo === TOTAL_CARDS - 1;
-  const labelBotao = noUltimoCard ? primaryLabel : 'Próximo';
-  const varianteBotao = noUltimoCard ? primaryVariant : 'outline';
-  const iconeBotao = noUltimoCard ? (varianteBotao === 'solid' ? '▶' : '⏭') : '→';
-
   const materiaisUnicos = React.useMemo(
     () => Array.from(new Set(materiais.map((m) => m.trim()).filter(Boolean))),
     [materiais],
   );
 
-  // Só o nome do plano — fase/nível já vêm no nome cadastrado (evita "… TREINO C - NÍVEL 1 - INICIANTE").
   const tituloHeader = React.useMemo(
-    () => (nomeTreino.trim() || 'Treino').toUpperCase(),
+    () => nomeTreino.trim() || 'Treino do dia',
     [nomeTreino],
   );
 
   const subtituloHeader = `${quantidadeExercicios} ${
     quantidadeExercicios === 1 ? 'exercício' : 'exercícios'
-  } - ${formatarDuracao(duracaoTotalSegundos)}`;
+  } · ${formatarDuracaoEstimada(duracaoTotalSegundos)}`;
 
   return (
-    <View {...panResponder.panHandlers} style={styles.phoneFrame}>
-      <View style={styles.phoneHeader}>
-        <View style={styles.statusRow}>
-          <Pressable onPress={handleBack} style={styles.backButton} hitSlop={10}>
-            <Text style={styles.backArrow}>←</Text>
-          </Pressable>
-          <View style={styles.statusPill} />
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTopRow}>
+          {onBackPress ? (
+            <Pressable
+              onPress={onBackPress}
+              style={({ pressed }) => [styles.backButton, pressed && styles.pressionado]}
+              accessibilityRole="button"
+              accessibilityLabel="Voltar para o início"
+            >
+              <MaterialCommunityIcons name="arrow-left" size={26} color="#ffffff" />
+            </Pressable>
+          ) : null}
+          <Text style={styles.headerTag}>Preparação do treino</Text>
         </View>
-        <Text style={styles.screenTitle} numberOfLines={2}>
+        <Text style={styles.screenTitle} numberOfLines={2} accessibilityRole="header">
           {tituloHeader}
         </Text>
         <Text style={styles.screenSubtitle}>{subtituloHeader}</Text>
       </View>
 
-      <View style={styles.phoneBody}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.avatarWrap}>
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarEmoji}>{emoji}</Text>
-          </View>
+          <AvatarImagem genero={avatarGenero} modo="rosto" tamanho={96} style={styles.avatarBorda} />
         </View>
 
         <View style={styles.messageCard}>
-          {cardAtivo === 0 ? (
-            <View style={styles.card1Content}>
-              <Text style={styles.messageText}>
-                Hora do treino! Confira os materiais que você vai precisar no próximo card.
-              </Text>
-              <Text style={[styles.messageText, styles.messageTextSpacing]}>
-                Assim que estiver com tudo em mãos, clique em{' '}
-                <Text style={styles.messageTextBold}>Iniciar</Text> para começar.
-              </Text>
-            </View>
+          <Text style={styles.introText}>
+            Hora do treino! Separe os materiais abaixo e, quando estiver pronto(a), toque em{' '}
+            <Text style={styles.introTextBold}>{primaryLabel}</Text>.
+          </Text>
+
+          <View style={styles.separador} />
+
+          <Text style={styles.materiaisTitulo}>Materiais necessários</Text>
+          {materiaisUnicos.length === 0 ? (
+            <Text style={styles.vazioTexto}>Nenhum material específico para este treino.</Text>
           ) : (
-            <View style={styles.materiaisWrap}>
-              <Text style={styles.materiaisTitulo}>Materiais necessários</Text>
-              {materiaisUnicos.length === 0 ? (
-                <Text style={styles.messageText}>Nenhum material específico para este treino.</Text>
-              ) : (
-                <ScrollView
-                  style={styles.materiaisScroll}
-                  contentContainerStyle={styles.materiaisScrollContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {materiaisUnicos.map((material, index) => (
-                    <View key={`${material}-${index}`} style={styles.materialItem}>
-                      <Text style={styles.materialBullet}>•</Text>
-                      <Text style={styles.materialTexto}>{material}</Text>
-                    </View>
-                  ))}
-                </ScrollView>
-              )}
+            <View style={styles.materiaisLista}>
+              {materiaisUnicos.map((material, index) => (
+                <View key={`${material}-${index}`} style={styles.materialItem}>
+                  <MaterialCommunityIcons
+                    name="check-circle-outline"
+                    size={24}
+                    color={CORES.primaria}
+                    style={styles.materialIcone}
+                  />
+                  <Text style={styles.materialTexto}>{material}</Text>
+                </View>
+              ))}
             </View>
           )}
         </View>
 
-        <View style={styles.footerArea}>
-          <View style={styles.dotsRow}>
-            {Array.from({ length: TOTAL_CARDS }).map((_, index) => (
-              <View key={index} style={[styles.dot, index === cardAtivo && styles.dotActive]} />
-            ))}
-          </View>
-
-          <Pressable
-            style={[
-              styles.primaryButton,
-              varianteBotao === 'solid' ? styles.primaryButtonSolid : styles.primaryButtonOutline,
-            ]}
-            onPress={handlePrimary}
-          >
-            <Text
-              style={[
-                styles.primaryButtonText,
-                varianteBotao === 'solid'
-                  ? styles.primaryButtonTextSolid
-                  : styles.primaryButtonTextOutline,
-              ]}
-            >
-              {`${iconeBotao}  ${labelBotao}`}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
+        <Pressable
+          style={({ pressed }) => [
+            styles.primaryButton,
+            disabled && styles.primaryButtonDisabled,
+            pressed && !disabled && styles.pressionado,
+          ]}
+          onPress={onPrimaryPress}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={primaryLabel}
+          accessibilityState={{ disabled }}
+        >
+          <MaterialCommunityIcons
+            name="play"
+            size={22}
+            color={disabled ? CORES.desabilitadoTexto : '#ffffff'}
+          />
+          <Text style={[styles.primaryButtonText, disabled && styles.primaryButtonTextDisabled]}>
+            {primaryLabel}
+          </Text>
+        </Pressable>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  phoneFrame: {
+  container: {
     flex: 1,
     width: '100%',
-    backgroundColor: '#ffffff',
-    overflow: 'hidden',
+    backgroundColor: CORES.fundoPagina,
   },
-  phoneHeader: {
-    backgroundColor: '#4467f2',
-    paddingHorizontal: 22,
-    paddingTop: 24,
-    paddingBottom: 24,
+  header: {
+    backgroundColor: CORES.primaria,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 22,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
   },
-  statusRow: {
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+    gap: 8,
+    marginBottom: 10,
   },
   backButton: {
-    paddingRight: 8,
-    paddingVertical: 4,
+    width: ALVO_TOQUE_MINIMO,
+    height: ALVO_TOQUE_MINIMO,
+    marginLeft: -10,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  backArrow: {
-    color: '#ffffff',
-    fontSize: 28,
-    lineHeight: 30,
-    fontWeight: '700',
-  },
-  statusPill: {
-    width: 40,
-    height: 6,
-    borderRadius: 99,
-    backgroundColor: 'rgba(255,255,255,0.72)',
+  headerTag: {
+    color: 'rgba(255,255,255,0.92)',
+    fontSize: 15,
+    fontWeight: '600',
   },
   screenTitle: {
     color: '#ffffff',
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
   screenSubtitle: {
-    color: 'rgba(255,255,255,0.9)',
+    color: '#ffffff',
     marginTop: 6,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
   },
-  phoneBody: {
+  scroll: {
     flex: 1,
+  },
+  body: {
+    flexGrow: 1,
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 20,
+    paddingTop: 20,
+    paddingBottom: 24,
+    gap: 18,
   },
   avatarWrap: {
-    width: 120,
-    height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  avatarCircle: {
-    width: 110,
-    height: 110,
-    borderRadius: 999,
-    backgroundColor: '#dfe7ff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarEmoji: {
-    fontSize: 52,
-    lineHeight: 60,
+  avatarBorda: {
+    borderWidth: 3,
+    borderColor: CORES.primaria,
   },
   messageCard: {
     width: '100%',
-    flex: 1,
-    borderRadius: 14,
+    borderRadius: RAIOS.grande,
     borderWidth: 1,
-    borderColor: '#e4e8f0',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    marginBottom: 18,
+    borderColor: CORES.borda,
+    backgroundColor: CORES.fundoBranco,
+    padding: 18,
   },
-  card1Content: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  messageText: {
-    color: '#4a5260',
-    fontSize: 15,
-    lineHeight: 22,
+  introText: {
+    color: CORES.textoSecundario,
+    fontSize: 19,
+    lineHeight: 27,
     textAlign: 'center',
-    fontWeight: '500',
   },
-  messageTextSpacing: {
-    marginTop: 10,
-  },
-  messageTextBold: {
+  introTextBold: {
     fontWeight: '800',
-    color: '#1d2433',
+    color: CORES.textoPrincipal,
   },
-  materiaisWrap: {
-    flex: 1,
+  separador: {
+    height: 1,
+    backgroundColor: CORES.borda,
+    marginVertical: 14,
   },
   materiaisTitulo: {
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 21,
+    lineHeight: 27,
     fontWeight: '800',
-    color: '#1d2433',
-    marginBottom: 10,
-    textAlign: 'center',
+    color: CORES.textoPrincipal,
+    marginBottom: 12,
   },
-  materiaisScroll: {
-    flex: 1,
+  vazioTexto: {
+    fontSize: 19,
+    lineHeight: 27,
+    color: CORES.textoSecundario,
   },
-  materiaisScrollContent: {
-    paddingBottom: 4,
+  materiaisLista: {
+    gap: 12,
   },
   materialItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 6,
-    paddingHorizontal: 2,
+    gap: 10,
   },
-  materialBullet: {
-    fontSize: 16,
-    lineHeight: 22,
-    color: '#4467f2',
-    marginRight: 8,
-    fontWeight: '800',
+  materialIcone: {
+    marginTop: 2,
   },
   materialTexto: {
     flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#4a5260',
+    fontSize: 19,
+    lineHeight: 27,
+    color: CORES.textoPrincipal,
     fontWeight: '500',
   },
-  footerArea: {
+  primaryButton: {
     width: '100%',
-    alignItems: 'center',
-  },
-  dotsRow: {
+    minHeight: 56,
+    borderRadius: RAIOS.pilula,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    backgroundColor: CORES.sucesso,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginBottom: 16,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: '#d4d7df',
-  },
-  dotActive: {
-    backgroundColor: '#4467f2',
-    width: 10,
-    height: 10,
-  },
-  primaryButton: {
-    borderRadius: 14,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    minWidth: 200,
-    alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
   },
-  primaryButtonOutline: {
-    borderWidth: 1,
-    borderColor: '#dce0e8',
-    backgroundColor: '#ffffff',
-  },
-  primaryButtonSolid: {
-    backgroundColor: '#1fc45b',
+  primaryButtonDisabled: {
+    backgroundColor: CORES.desabilitadoFundo,
   },
   primaryButtonText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-  },
-  primaryButtonTextOutline: {
-    color: '#3e4654',
-  },
-  primaryButtonTextSolid: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontWeight: '800',
     color: '#ffffff',
+  },
+  primaryButtonTextDisabled: {
+    color: CORES.desabilitadoTexto,
+  },
+  pressionado: {
+    opacity: 0.82,
   },
 });

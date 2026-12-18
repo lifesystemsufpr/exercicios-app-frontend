@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { FaseTreino } from '../../types/engajamento';
+import AppModal from '../../componentes/AppModal';
+import { CORES } from '../../theme/tokens';
+import type { FaseTreino } from '../../types/treino';
 import type { PremioSessao, ResultadoFeedback, ResumoSessaoDTO } from '../../types/premios';
 import IlustracaoPremio, { coresPremio, type TipoIlustracao } from './IlustracoesPremio';
 
@@ -18,7 +20,7 @@ const NOME_FASE: Record<FaseTreino, string> = {
   AVANCADO: 'Avançado',
 };
 
-const azul = '#3352e8';
+const azul = CORES.primaria;
 
 type ItemLista = { ilustracao: TipoIlustracao; titulo: string; motivo: string };
 
@@ -165,26 +167,13 @@ export default function ModalPremiosTreino({ resultado, onFechar }: ModalPremios
     onFechar();
   }, [etapa, novaFase, onFechar]);
 
-  // Botão "voltar" do Android avança/fecha o pop-up.
-  React.useEffect(() => {
-    if (!temPremios) {
-      return undefined;
-    }
-    const assinatura = BackHandler.addEventListener('hardwareBackPress', () => {
-      avancar();
-      return true;
-    });
-    return () => assinatura.remove();
-  }, [temPremios, avancar]);
-
   if (!resumo || !temPremios) {
     return null;
   }
 
-  // Camada absoluta (e não <Modal>): na web o <Modal> sairia da moldura do celular.
   return (
-    <View style={styles.fundo}>
-      <View style={styles.caixa} accessibilityViewIsModal accessibilityLiveRegion="polite">
+    <AppModal visivel={temPremios} onFechar={avancar} estiloCartao={styles.caixa}>
+      <View accessibilityLiveRegion="polite" style={styles.caixaInterna}>
         <ScrollView contentContainerStyle={styles.conteudo} bounces={false}>
           {etapa === 'novaFase' && novaFase ? (
             <ConteudoNovaFase
@@ -202,16 +191,18 @@ export default function ModalPremiosTreino({ resultado, onFechar }: ModalPremios
           onPress={avancar}
           accessibilityRole="button"
         >
-          <Text style={styles.botaoTexto}>{etapa === 'novaFase' ? 'Ver meu novo ranking' : 'Continuar'}</Text>
+          <Text style={styles.botaoTexto}>
+            {etapa === 'novaFase' ? 'Ver meu novo ranking' : 'Continuar'}
+          </Text>
         </Pressable>
       </View>
-    </View>
+    </AppModal>
   );
 }
 
 function ConteudoPremios({ resumo }: { resumo: ResumoSessaoDTO }) {
   const conteudo = montarConteudo(resumo);
-  const cor = coresPremio[resumo.fase];
+  const cor = coresPremio[resumo.fase] ?? coresPremio.INICIANTE;
   const variasIlustracoes = conteudo.ilustracoes.length > 1;
   const diametro = conteudo.ilustracoes.length >= 3 ? 76 : variasIlustracoes ? 92 : 140;
 
@@ -284,7 +275,7 @@ function ConteudoNovaFase({
   faseAnterior: FaseTreino;
   totais: ResultadoFeedback['totais'];
 }) {
-  const cor = coresPremio[novaFase];
+  const cor = coresPremio[novaFase] ?? coresPremio.INICIANTE;
   const nome = NOME_FASE[novaFase];
   const guardados = totais
     ? `: ${plural(totais.trofeus, 'troféu', 'troféus')} e ${plural(totais.estrelas, 'estrela', 'estrelas')}`
@@ -335,20 +326,14 @@ function ConteudoNovaFase({
 }
 
 const styles = StyleSheet.create({
-  fundo: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 20,
-    backgroundColor: 'rgba(15, 20, 35, 0.55)',
-    justifyContent: 'center',
-    padding: 16,
-  },
   caixa: {
-    maxHeight: '96%',
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
+    maxHeight: '94%',
     paddingHorizontal: 20,
     paddingTop: 22,
     paddingBottom: 18,
+  },
+  caixaInterna: {
+    maxHeight: '100%',
   },
   conteudo: {
     alignItems: 'center',

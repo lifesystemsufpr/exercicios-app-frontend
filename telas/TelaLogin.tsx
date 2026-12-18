@@ -13,70 +13,87 @@ import {
   type TextStyle,
 } from 'react-native';
 
-import { formatCpf } from '../utils/formatCpf';
+import { CORES } from '../theme/tokens';
+import { cpfValido, formatCpf } from '../utils/formatCpf';
 import { comportamentoTeclado, useEncolherTipografia } from '../utils/layoutTela';
 
 type TelaLoginProps = {
-  onSubmit?: (cpf: string, senha: string) => void | Promise<void>;
-  onForgotPasswordPress?: () => void;
-  isSubmitting?: boolean;
-  errorMessage?: string | null;
+  readonly onSubmit?: (cpf: string, senha: string) => void | Promise<void>;
+  readonly onForgotPasswordPress?: () => void;
+  readonly isSubmitting?: boolean;
+  readonly errorMessage?: string | null;
+  readonly successMessage?: string | null;
+  readonly onClearFeedback?: () => void;
 };
 
-// Só no navegador: o Edge coloca o próprio "olhinho" em campos de senha (::-ms-reveal),
-// duplicando o botão "Mostrar". Pseudo-elementos não dá para estilizar pelo StyleSheet,
-// então injetamos uma regra CSS uma única vez.
-if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('estilos-campo-senha')) {
+if (
+  Platform.OS === 'web' &&
+  typeof document !== 'undefined' &&
+  !document.getElementById('estilos-campo-senha')
+) {
   const estilo = document.createElement('style');
   estilo.id = 'estilos-campo-senha';
-  estilo.textContent =
-    'input::-ms-reveal, input::-ms-clear { display: none; }';
+  estilo.textContent = 'input::-ms-reveal, input::-ms-clear { display: none; }';
   document.head.appendChild(estilo);
 }
 
-// Só no navegador: tira o contorno de foco (borda preta) dos campos, que já ficam com a borda
-// azul quando estão em uso. 'none' existe no CSS, mas não nos tipos do React Native.
-const semContornoWeb = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
-
-const cores = {
-  destaque: '#3352e8',
-  destaqueTexto: '#2f4ee0',
-  fundo: '#f4f6fb',
-  texto: '#1d2433',
-  textoApoio: '#4b5366',
-  textoSuave: '#5a6273',
-  placeholder: '#7a8296',
-  borda: '#cfd5e3',
-  bordaFoco: '#3352e8',
-  erro: '#c0392b',
-  erroFundo: '#fdecec',
-  erroBorda: '#e5a3a3',
-  erroTexto: '#8a1c13',
-  botaoMostrarFundo: '#eef1fb',
-};
+const semContornoWeb =
+  Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
 
 export default function TelaLogin({
   onSubmit,
   onForgotPasswordPress,
   isSubmitting,
   errorMessage,
-}: TelaLoginProps) {
+  successMessage,
+  onClearFeedback,
+}: TelaLoginProps): React.ReactElement {
   const compacta = useEncolherTipografia();
   const [cpf, setCpf] = React.useState('');
   const [senha, setSenha] = React.useState('');
   const [senhaVisivel, setSenhaVisivel] = React.useState(false);
+  const [erroLocal, setErroLocal] = React.useState<string | null>(null);
   const [campoEmFoco, setCampoEmFoco] = React.useState<'cpf' | 'senha' | null>(null);
   const senhaRef = React.useRef<TextInput>(null);
 
   const podeEnviar = Boolean(onSubmit) && !isSubmitting;
-  const temErro = Boolean(errorMessage);
+  const mensagemErro = erroLocal ?? errorMessage ?? null;
+  const temErro = Boolean(mensagemErro);
+  const temSucesso = !temErro && Boolean(successMessage);
 
-  const handleSubmit = () => {
+  const handleAlterarCpf = (texto: string): void => {
+    setCpf(formatCpf(texto));
+    if (erroLocal) {
+      setErroLocal(null);
+    }
+    onClearFeedback?.();
+  };
+
+  const handleAlterarSenha = (texto: string): void => {
+    setSenha(texto);
+    if (erroLocal) {
+      setErroLocal(null);
+    }
+    onClearFeedback?.();
+  };
+
+  const handleSubmit = (): void => {
     if (!podeEnviar || !onSubmit) {
       return;
     }
 
     const cpfSomenteDigitos = cpf.replace(/\D/g, '');
+    if (!cpfValido(cpfSomenteDigitos)) {
+      setErroLocal('Informe um CPF válido com 11 dígitos.');
+      return;
+    }
+
+    if (!senha.trim()) {
+      setErroLocal('Informe sua senha para continuar.');
+      return;
+    }
+
+    setErroLocal(null);
     void onSubmit(cpfSomenteDigitos, senha);
   };
 
@@ -106,7 +123,10 @@ export default function TelaLogin({
             accessibilityLabel="Logo Meraki"
             resizeMode="cover"
           />
-          <Text style={[styles.nomeApp, compacta && styles.nomeAppCompacto]} accessibilityRole="header">
+          <Text
+            style={[styles.nomeApp, compacta && styles.nomeAppCompacto]}
+            accessibilityRole="header"
+          >
             Meraki
           </Text>
           <Text style={styles.slogan}>Seu treino em casa, no seu ritmo</Text>
@@ -114,9 +134,22 @@ export default function TelaLogin({
 
         <View style={[styles.formulario, compacta && styles.formularioCompacto]}>
           {temErro ? (
-            <View style={styles.alertaErro} accessibilityRole="alert" accessibilityLiveRegion="polite">
-              <MaterialCommunityIcons name="alert-circle-outline" size={24} color={cores.erro} />
-              <Text style={styles.alertaErroTexto}>{errorMessage}</Text>
+            <View
+              style={styles.alertaErro}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              <MaterialCommunityIcons name="alert-circle-outline" size={24} color={CORES.erro} />
+              <Text style={styles.alertaErroTexto}>{mensagemErro}</Text>
+            </View>
+          ) : temSucesso ? (
+            <View
+              style={styles.alertaSucesso}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              <MaterialCommunityIcons name="check-circle-outline" size={24} color={CORES.sucesso} />
+              <Text style={styles.alertaSucessoTexto}>{successMessage}</Text>
             </View>
           ) : (
             <View style={styles.saudacao}>
@@ -130,14 +163,20 @@ export default function TelaLogin({
               CPF
             </Text>
             <View style={estiloCampo('cpf')}>
-              <MaterialCommunityIcons name="account-outline" size={26} color={cores.textoSuave} />
+              <MaterialCommunityIcons
+                name="account-outline"
+                size={26}
+                color={CORES.textoSecundario}
+              />
               <TextInput
                 style={[styles.entrada, semContornoWeb]}
                 placeholder="000.000.000-00"
-                placeholderTextColor={cores.placeholder}
+                placeholderTextColor={CORES.placeholder}
                 value={cpf}
-                onChangeText={(texto) => setCpf(formatCpf(texto))}
+                onChangeText={handleAlterarCpf}
                 keyboardType="numeric"
+                autoComplete="username"
+                textContentType="username"
                 maxLength={14}
                 returnKeyType="next"
                 onSubmitEditing={() => senhaRef.current?.focus()}
@@ -154,16 +193,22 @@ export default function TelaLogin({
               Senha
             </Text>
             <View style={[estiloCampo('senha'), styles.campoSenha]}>
-              <MaterialCommunityIcons name="lock-outline" size={26} color={cores.textoSuave} />
+              <MaterialCommunityIcons
+                name="lock-outline"
+                size={26}
+                color={CORES.textoSecundario}
+              />
               <TextInput
                 ref={senhaRef}
                 style={[styles.entrada, semContornoWeb]}
                 placeholder="Sua senha"
-                placeholderTextColor={cores.placeholder}
+                placeholderTextColor={CORES.placeholder}
                 value={senha}
-                onChangeText={setSenha}
+                onChangeText={handleAlterarSenha}
                 secureTextEntry={!senhaVisivel}
                 autoCapitalize="none"
+                autoComplete="current-password"
+                textContentType="password"
                 returnKeyType="go"
                 onSubmitEditing={handleSubmit}
                 onFocus={() => setCampoEmFoco('senha')}
@@ -180,9 +225,11 @@ export default function TelaLogin({
                 <MaterialCommunityIcons
                   name={senhaVisivel ? 'eye-off-outline' : 'eye-outline'}
                   size={20}
-                  color={cores.destaqueTexto}
+                  color={CORES.primaria}
                 />
-                <Text style={styles.botaoMostrarTexto}>{senhaVisivel ? 'Ocultar' : 'Mostrar'}</Text>
+                <Text style={styles.botaoMostrarTexto}>
+                  {senhaVisivel ? 'Ocultar' : 'Mostrar'}
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -198,13 +245,17 @@ export default function TelaLogin({
             accessibilityRole="button"
             accessibilityState={{ disabled: !podeEnviar, busy: Boolean(isSubmitting) }}
           >
-            <Text style={styles.botaoEntrarTexto}>{isSubmitting ? 'Entrando...' : 'Entrar'}</Text>
-            {!isSubmitting ? <MaterialCommunityIcons name="arrow-right" size={24} color="#ffffff" /> : null}
+            <Text style={styles.botaoEntrarTexto}>
+              {isSubmitting ? 'Entrando...' : 'Entrar'}
+            </Text>
+            {!isSubmitting ? (
+              <MaterialCommunityIcons name="arrow-right" size={24} color={CORES.fundoBranco} />
+            ) : null}
           </Pressable>
 
           <Pressable
             onPress={onForgotPasswordPress}
-            style={styles.linkEsqueci}
+            style={({ pressed }) => [styles.linkEsqueci, pressed && styles.pressionado]}
             accessibilityRole="link"
             hitSlop={8}
           >
@@ -220,14 +271,14 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     width: '100%',
-    backgroundColor: cores.fundo,
+    backgroundColor: CORES.fundoPagina,
   },
   rolagem: {
     flexGrow: 1,
     paddingBottom: 16,
   },
   cabecalho: {
-    backgroundColor: cores.destaque,
+    backgroundColor: CORES.primaria,
     paddingTop: 36,
     paddingBottom: 52,
     paddingHorizontal: 24,
@@ -245,7 +296,7 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 22,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   logoCompacta: {
     width: 72,
@@ -256,7 +307,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
     lineHeight: 38,
     fontWeight: '800',
-    color: '#ffffff',
+    color: CORES.fundoBranco,
   },
   nomeAppCompacto: {
     fontSize: 28,
@@ -265,13 +316,13 @@ const styles = StyleSheet.create({
   slogan: {
     fontSize: 17,
     lineHeight: 24,
-    color: '#ffffff',
+    color: CORES.fundoBranco,
     textAlign: 'center',
   },
   formulario: {
     marginTop: -28,
     marginHorizontal: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
     borderRadius: 24,
     paddingTop: 24,
     paddingHorizontal: 20,
@@ -295,7 +346,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
     fontWeight: '800',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   tituloCompacto: {
     fontSize: 22,
@@ -304,7 +355,7 @@ const styles = StyleSheet.create({
   subtitulo: {
     fontSize: 17,
     lineHeight: 24,
-    color: cores.textoApoio,
+    color: CORES.textoSecundario,
   },
   alertaErro: {
     flexDirection: 'row',
@@ -313,14 +364,32 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: cores.erroBorda,
-    backgroundColor: cores.erroFundo,
+    borderColor: CORES.erroBorda,
+    backgroundColor: CORES.erroFundo,
   },
   alertaErroTexto: {
     flex: 1,
-    fontSize: 17,
-    lineHeight: 23,
-    color: cores.erroTexto,
+    fontSize: 16,
+    lineHeight: 22,
+    color: CORES.erroTextoEscuro,
+    fontWeight: '600',
+  },
+  alertaSucesso: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: CORES.sucessoBorda,
+    backgroundColor: CORES.sucessoClaro,
+  },
+  alertaSucessoTexto: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    color: CORES.sucessoTexto,
+    fontWeight: '600',
   },
   grupoCampo: {
     gap: 8,
@@ -329,41 +398,41 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     fontWeight: '700',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   campo: {
     height: 60,
     borderWidth: 2,
-    borderColor: cores.borda,
+    borderColor: CORES.bordaForte,
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingLeft: 16,
     paddingRight: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   campoSenha: {
     paddingRight: 8,
   },
   campoErro: {
-    borderColor: cores.erro,
+    borderColor: CORES.erro,
   },
   campoFoco: {
-    borderColor: cores.bordaFoco,
+    borderColor: CORES.primaria,
   },
   entrada: {
     flex: 1,
     minWidth: 0,
     height: '100%',
     fontSize: 20,
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   botaoMostrar: {
     height: 44,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: cores.botaoMostrarFundo,
+    backgroundColor: CORES.primariaClara,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -371,13 +440,13 @@ const styles = StyleSheet.create({
   botaoMostrarTexto: {
     fontSize: 16,
     fontWeight: '700',
-    color: cores.destaqueTexto,
+    color: CORES.primaria,
   },
   botaoEntrar: {
     height: 62,
     marginTop: 4,
     borderRadius: 31,
-    backgroundColor: cores.destaque,
+    backgroundColor: CORES.primaria,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -389,7 +458,7 @@ const styles = StyleSheet.create({
   botaoEntrarTexto: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#ffffff',
+    color: CORES.fundoBranco,
   },
   pressionado: {
     opacity: 0.85,
@@ -402,7 +471,7 @@ const styles = StyleSheet.create({
   linkEsqueciTexto: {
     fontSize: 17,
     fontWeight: '700',
-    color: cores.destaqueTexto,
+    color: CORES.primaria,
     textDecorationLine: 'underline',
   },
 });

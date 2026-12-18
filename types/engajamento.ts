@@ -1,4 +1,6 @@
-export type FaseTreino = 'INICIANTE' | 'INTERMEDIARIO' | 'AVANCADO';
+import type { FaseTreino } from './treino';
+
+export type { FaseTreino };
 
 export interface SemanaEngajamentoDTO {
   treinosRealizados: number;

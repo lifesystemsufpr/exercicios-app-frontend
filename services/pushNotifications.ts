@@ -2,20 +2,27 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
+import { CORES } from '../theme/tokens';
 import { registrarTokenPush, removerTokenPush } from './treinoService';
 
 /**
  * Registro do token Expo Push Notifications no backend (push "fora do app",
  * para o lembrete padrão, o lembrete repetido e o lembrete semanal).
  *
- * O módulo nativo só é carregado no login. Import estático no arranque fecha
+ * O módulo nativo só é carregado sob demanda. Import estático no arranque fecha
  * o app no Expo Go / quando o nativo não está ligado.
  *
- * Push remoto exige dispositivo físico ou development build (EAS).
- * Sem `extra.eas.projectId`, o registro é pulado e o app segue sem push.
+ * Em builds standalone Android (Play Store), requer `android.googleServicesFile`
+ * (google-services.json do Firebase) configurado no app.json / EAS Credentials.
  */
 
 type ModuloNotificacoes = typeof import('expo-notifications');
+
+function avisarDev(mensagem: string, detalhe?: unknown): void {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.warn(mensagem, detalhe ?? '');
+  }
+}
 
 async function carregarNotificacoes(): Promise<ModuloNotificacoes | null> {
   try {
@@ -33,7 +40,7 @@ async function configurarCanalAndroid(Notifications: ModuloNotificacoes): Promis
     name: 'Lembretes de treino',
     importance: Notifications.AndroidImportance.DEFAULT,
     vibrationPattern: [0, 200, 200, 200],
-    lightColor: '#3b5cff',
+    lightColor: CORES.primaria,
   });
 }
 
@@ -44,9 +51,37 @@ function obterProjectId(): string | null {
 }
 
 /**
+ * Escuta toques do usuário em notificações push para abrir a aba adequada no app.
+ * Retorna uma função de limpeza para desmontagem.
+ */
+export function ouvirRespostaNotificacao(aoTocarNotificacao: () => void): () => void {
+  let cancelado = false;
+  let removerAssinatura: (() => void) | null = null;
+
+  void (async () => {
+    const Notifications = await carregarNotificacoes();
+    if (!Notifications || cancelado) {
+      return;
+    }
+    try {
+      const assinatura = Notifications.addNotificationResponseReceivedListener(() => {
+        aoTocarNotificacao();
+      });
+      removerAssinatura = () => assinatura.remove();
+    } catch {
+      // Ambiente sem suporte nativo a listener de notificação.
+    }
+  })();
+
+  return () => {
+    cancelado = true;
+    removerAssinatura?.();
+  };
+}
+
+/**
  * Solicita permissão, obtém o token Expo Push do dispositivo e registra no
- * backend para o participante logado. Chamado após o login (e depois da
- * escolha do avatar, se for a primeira vez).
+ * backend para o participante logado.
  */
 export async function registrarNotificacoesPush(participanteId: number): Promise<void> {
   try {
@@ -56,9 +91,8 @@ export async function registrarNotificacoesPush(participanteId: number): Promise
 
     const projectId = obterProjectId();
     if (!projectId) {
-      console.warn(
-        '[pushNotifications] Projeto sem "extra.eas.projectId" configurado (rode "eas init"). ' +
-          'Notificações push ficarão desativadas até essa configuração existir.',
+      avisarDev(
+        '[pushNotifications] Projeto sem "extra.eas.projectId" configurado (rode "eas init").',
       );
       return;
     }
@@ -102,7 +136,7 @@ export async function registrarNotificacoesPush(participanteId: number): Promise
       await registrarTokenPush(participanteId, expoPushToken);
     }
   } catch (error) {
-    console.warn(
+    avisarDev(
       '[pushNotifications] Não foi possível registrar o token de notificações:',
       error instanceof Error ? error.message : error,
     );
@@ -114,7 +148,7 @@ export async function removerNotificacoesPush(participanteId: number): Promise<v
   try {
     await removerTokenPush(participanteId);
   } catch (error) {
-    console.warn(
+    avisarDev(
       '[pushNotifications] Não foi possível remover o token de notificações:',
       error instanceof Error ? error.message : error,
     );

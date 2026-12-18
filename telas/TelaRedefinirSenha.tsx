@@ -13,59 +13,46 @@ import {
   type TextStyle,
 } from 'react-native';
 
-import { formatCpf } from '../utils/formatCpf';
+import { ALVO_TOQUE_MINIMO, CORES } from '../theme/tokens';
+import { cpfValido, formatCpf } from '../utils/formatCpf';
 import { dataNascimentoParaIso, formatDataNascimento } from '../utils/formatDataNascimento';
 import { comportamentoTeclado, useEncolherTipografia } from '../utils/layoutTela';
 
 type TelaRedefinirSenhaProps = {
-  onSolicitarCodigo?: (
-    cpf: string,
-    dataNascimento: string,
-  ) => Promise<void>;
-  onConfirmarCodigo?: (
+  readonly onSolicitarCodigo?: (cpf: string, dataNascimento: string) => Promise<void>;
+  readonly onConfirmarCodigo?: (
     cpf: string,
     novaSenha: string,
     confirmacaoSenha: string,
     codigo: string,
   ) => Promise<void>;
-  onBackPress?: () => void;
-  isSubmitting?: boolean;
-  errorMessage?: string | null;
+  readonly onBackPress?: () => void;
+  readonly isSubmitting?: boolean;
+  readonly errorMessage?: string | null;
+  readonly onClearError?: () => void;
 };
 
 type CampoFoco = 'cpf' | 'nascimento' | 'novaSenha' | 'confirmarSenha' | null;
 
-const REGRA_SENHA_MENSAGEM = 'A senha deve ter pelo menos 8 caracteres, com letras e números';
+const REGRA_SENHA_MENSAGEM = 'A senha deve ter pelo menos 8 caracteres, com letras e números.';
 
 function senhaAtendeRegra(senha: string): boolean {
   return senha.length >= 8 && /[a-zA-Z]/.test(senha) && /[0-9]/.test(senha);
 }
 
-if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('estilos-campo-senha')) {
+if (
+  Platform.OS === 'web' &&
+  typeof document !== 'undefined' &&
+  !document.getElementById('estilos-campo-senha')
+) {
   const estilo = document.createElement('style');
   estilo.id = 'estilos-campo-senha';
   estilo.textContent = 'input::-ms-reveal, input::-ms-clear { display: none; }';
   document.head.appendChild(estilo);
 }
 
-const semContornoWeb = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
-
-const cores = {
-  destaque: '#3352e8',
-  destaqueTexto: '#2f4ee0',
-  fundo: '#f4f6fb',
-  texto: '#1d2433',
-  textoApoio: '#4b5366',
-  textoSuave: '#5a6273',
-  placeholder: '#7a8296',
-  borda: '#cfd5e3',
-  bordaFoco: '#3352e8',
-  erro: '#c0392b',
-  erroFundo: '#fdecec',
-  erroBorda: '#e5a3a3',
-  erroTexto: '#8a1c13',
-  botaoMostrarFundo: '#eef1fb',
-};
+const semContornoWeb =
+  Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
 
 export default function TelaRedefinirSenha({
   onSolicitarCodigo,
@@ -73,7 +60,8 @@ export default function TelaRedefinirSenha({
   onBackPress,
   isSubmitting,
   errorMessage,
-}: TelaRedefinirSenhaProps) {
+  onClearError,
+}: TelaRedefinirSenhaProps): React.ReactElement {
   const compacta = useEncolherTipografia();
   const [cpf, setCpf] = React.useState('');
   const [dataNascimento, setDataNascimento] = React.useState('');
@@ -91,29 +79,35 @@ export default function TelaRedefinirSenha({
   const confirmarSenhaRef = React.useRef<TextInput>(null);
 
   const podeEnviar = Boolean(onSolicitarCodigo) && !isSubmitting;
-  const mensagemErro = erroValidacao ?? errorMessage;
+  const mensagemErro = erroValidacao ?? errorMessage ?? null;
   const temErro = Boolean(mensagemErro);
 
-  const handleSubmit = () => {
+  const limparErros = (): void => {
+    if (erroValidacao) {
+      setErroValidacao(null);
+    }
+    onClearError?.();
+  };
+
+  const handleSubmit = (): void => {
     if (!podeEnviar || !onSolicitarCodigo) {
       return;
     }
 
     const cpfSomenteDigitos = cpf.replace(/\D/g, '');
-
-    if (cpfSomenteDigitos.length !== 11) {
-      setErroValidacao('Informe um CPF válido');
+    if (!cpfValido(cpfSomenteDigitos)) {
+      setErroValidacao('Informe um CPF válido.');
       return;
     }
 
     if (!dataNascimento.trim()) {
-      setErroValidacao('Informe a data de nascimento');
+      setErroValidacao('Informe a data de nascimento.');
       return;
     }
 
     const dataNascimentoIso = dataNascimentoParaIso(dataNascimento);
     if (!dataNascimentoIso) {
-      setErroValidacao('Informe uma data de nascimento válida');
+      setErroValidacao('Informe uma data de nascimento válida (DD/MM/AAAA).');
       return;
     }
 
@@ -123,7 +117,7 @@ export default function TelaRedefinirSenha({
     }
 
     if (novaSenha !== confirmarSenha) {
-      setErroValidacao('As senhas não coincidem');
+      setErroValidacao('As senhas não coincidem.');
       return;
     }
 
@@ -136,12 +130,19 @@ export default function TelaRedefinirSenha({
       .catch(() => undefined);
   };
 
-  const handleConfirmarCodigo = () => {
+  const handleConfirmarCodigo = (): void => {
     if (!onConfirmarCodigo || codigo.length !== 6) {
       return;
     }
     const cpfSomenteDigitos = cpf.replace(/\D/g, '');
-    void onConfirmarCodigo(cpfSomenteDigitos, novaSenha, confirmarSenha, codigo).catch(() => undefined);
+    void onConfirmarCodigo(cpfSomenteDigitos, novaSenha, confirmarSenha, codigo).catch(
+      () => undefined,
+    );
+  };
+
+  const fecharModalCodigo = (): void => {
+    setMostrarCodigo(false);
+    limparErros();
   };
 
   const estiloCampo = (campo: Exclude<CampoFoco, null>) => [
@@ -165,178 +166,236 @@ export default function TelaRedefinirSenha({
         bounces={false}
         showsVerticalScrollIndicator={false}
       >
-      <View style={styles.card}>
-      <View style={[styles.cabecalho, compacta && styles.cabecalhoCompacto]}>
-        {onBackPress ? (
-          <Pressable
-            onPress={onBackPress}
-            hitSlop={12}
-            style={styles.botaoVoltar}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-          >
-            <MaterialCommunityIcons name="arrow-left" size={26} color="#ffffff" />
-          </Pressable>
-        ) : null}
-        <Text style={[styles.nomeApp, compacta && styles.nomeAppCompacto]} accessibilityRole="header">
-          Meraki
-        </Text>
-        <Text style={styles.slogan}>Seu treino em casa, no seu ritmo</Text>
-      </View>
-
-      <View style={[styles.formulario, compacta && styles.formularioCompacto]}>
-        {temErro && !mostrarCodigo ? (
-          <View style={styles.alertaErro} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            <MaterialCommunityIcons name="alert-circle-outline" size={22} color={cores.erro} />
-            <Text style={styles.alertaErroTexto}>{mensagemErro}</Text>
-          </View>
-        ) : (
-          <View style={styles.saudacao}>
-            <Text style={[styles.titulo, compacta && styles.tituloCompacto]}>Redefinir senha</Text>
-            <Text style={styles.subtitulo}>Confirme seus dados. Enviaremos um código para o e-mail cadastrado.</Text>
-          </View>
-        )}
-
-        <View style={styles.grupoCampo}>
-          <Text style={styles.rotulo}>CPF</Text>
-          <View style={estiloCampo('cpf')}>
-            <MaterialCommunityIcons name="account-outline" size={24} color={cores.textoSuave} />
-            <TextInput
-              style={[styles.entrada, semContornoWeb]}
-              placeholder="000.000.000-00"
-              placeholderTextColor={cores.placeholder}
-              value={cpf}
-              onChangeText={(texto) => setCpf(formatCpf(texto))}
-              keyboardType="numeric"
-              maxLength={14}
-              returnKeyType="next"
-              onSubmitEditing={() => nascimentoRef.current?.focus()}
-              onFocus={() => setCampoEmFoco('cpf')}
-              onBlur={() => setCampoEmFoco(null)}
-              accessibilityLabel="CPF"
-            />
-          </View>
-        </View>
-
-        <View style={styles.grupoCampo}>
-          <Text style={styles.rotulo}>Data de nascimento</Text>
-          <View style={estiloCampo('nascimento')}>
-            <MaterialCommunityIcons name="calendar-outline" size={24} color={cores.textoSuave} />
-            <TextInput
-              ref={nascimentoRef}
-              style={[styles.entrada, semContornoWeb]}
-              placeholder="DD/MM/AAAA"
-              placeholderTextColor={cores.placeholder}
-              value={dataNascimento}
-              onChangeText={(texto) => setDataNascimento(formatDataNascimento(texto))}
-              keyboardType="numeric"
-              maxLength={10}
-              returnKeyType="next"
-              onSubmitEditing={() => novaSenhaRef.current?.focus()}
-              onFocus={() => setCampoEmFoco('nascimento')}
-              onBlur={() => setCampoEmFoco(null)}
-              accessibilityLabel="Data de nascimento"
-            />
-          </View>
-        </View>
-
-        <View style={styles.grupoCampo}>
-          <Text style={styles.rotulo}>Nova senha</Text>
-          <View style={[estiloCampo('novaSenha'), styles.campoSenha]}>
-            <MaterialCommunityIcons name="lock-outline" size={24} color={cores.textoSuave} />
-            <TextInput
-              ref={novaSenhaRef}
-              style={[styles.entrada, semContornoWeb]}
-              placeholder="Sua senha"
-              placeholderTextColor={cores.placeholder}
-              value={novaSenha}
-              onChangeText={setNovaSenha}
-              secureTextEntry={!novaSenhaVisivel}
-              autoCapitalize="none"
-              returnKeyType="next"
-              onSubmitEditing={() => confirmarSenhaRef.current?.focus()}
-              onFocus={() => setCampoEmFoco('novaSenha')}
-              onBlur={() => setCampoEmFoco(null)}
-              accessibilityLabel="Nova senha"
-            />
-            <Pressable
-              onPress={() => setNovaSenhaVisivel((atual) => !atual)}
-              style={({ pressed }) => [styles.botaoMostrar, pressed && styles.pressionado]}
-              accessibilityRole="button"
-              accessibilityLabel={novaSenhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+        <View style={styles.card}>
+          <View style={[styles.cabecalho, compacta && styles.cabecalhoCompacto]}>
+            {onBackPress ? (
+              <Pressable
+                onPress={onBackPress}
+                hitSlop={12}
+                style={({ pressed }) => [styles.botaoVoltar, pressed && styles.pressionado]}
+                accessibilityRole="button"
+                accessibilityLabel="Voltar"
+              >
+                <MaterialCommunityIcons name="arrow-left" size={26} color={CORES.fundoBranco} />
+              </Pressable>
+            ) : null}
+            <Text
+              style={[styles.nomeApp, compacta && styles.nomeAppCompacto]}
+              accessibilityRole="header"
             >
-              <MaterialCommunityIcons
-                name={novaSenhaVisivel ? 'eye-off-outline' : 'eye-outline'}
-                size={18}
-                color={cores.destaqueTexto}
-              />
-              <Text style={styles.botaoMostrarTexto}>{novaSenhaVisivel ? 'Ocultar' : 'Mostrar'}</Text>
+              Meraki
+            </Text>
+            <Text style={styles.slogan}>Seu treino em casa, no seu ritmo</Text>
+          </View>
+
+          <View style={[styles.formulario, compacta && styles.formularioCompacto]}>
+            {temErro && !mostrarCodigo ? (
+              <View
+                style={styles.alertaErro}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                <MaterialCommunityIcons name="alert-circle-outline" size={22} color={CORES.erro} />
+                <Text style={styles.alertaErroTexto}>{mensagemErro}</Text>
+              </View>
+            ) : (
+              <View style={styles.saudacao}>
+                <Text style={[styles.titulo, compacta && styles.tituloCompacto]}>
+                  Redefinir senha
+                </Text>
+                <Text style={styles.subtitulo}>
+                  Confirme seus dados. Enviaremos um código para o e-mail cadastrado.
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.grupoCampo}>
+              <Text style={styles.rotulo}>CPF</Text>
+              <View style={estiloCampo('cpf')}>
+                <MaterialCommunityIcons
+                  name="account-outline"
+                  size={24}
+                  color={CORES.textoSecundario}
+                />
+                <TextInput
+                  style={[styles.entrada, semContornoWeb]}
+                  placeholder="000.000.000-00"
+                  placeholderTextColor={CORES.placeholder}
+                  value={cpf}
+                  onChangeText={(texto) => {
+                    setCpf(formatCpf(texto));
+                    limparErros();
+                  }}
+                  keyboardType="numeric"
+                  autoComplete="username"
+                  maxLength={14}
+                  returnKeyType="next"
+                  onSubmitEditing={() => nascimentoRef.current?.focus()}
+                  onFocus={() => setCampoEmFoco('cpf')}
+                  onBlur={() => setCampoEmFoco(null)}
+                  accessibilityLabel="CPF"
+                />
+              </View>
+            </View>
+
+            <View style={styles.grupoCampo}>
+              <Text style={styles.rotulo}>Data de nascimento</Text>
+              <View style={estiloCampo('nascimento')}>
+                <MaterialCommunityIcons
+                  name="calendar-outline"
+                  size={24}
+                  color={CORES.textoSecundario}
+                />
+                <TextInput
+                  ref={nascimentoRef}
+                  style={[styles.entrada, semContornoWeb]}
+                  placeholder="DD/MM/AAAA"
+                  placeholderTextColor={CORES.placeholder}
+                  value={dataNascimento}
+                  onChangeText={(texto) => {
+                    setDataNascimento(formatDataNascimento(texto));
+                    limparErros();
+                  }}
+                  keyboardType="numeric"
+                  maxLength={10}
+                  returnKeyType="next"
+                  onSubmitEditing={() => novaSenhaRef.current?.focus()}
+                  onFocus={() => setCampoEmFoco('nascimento')}
+                  onBlur={() => setCampoEmFoco(null)}
+                  accessibilityLabel="Data de nascimento"
+                />
+              </View>
+            </View>
+
+            <View style={styles.grupoCampo}>
+              <Text style={styles.rotulo}>Nova senha</Text>
+              <View style={[estiloCampo('novaSenha'), styles.campoSenha]}>
+                <MaterialCommunityIcons
+                  name="lock-outline"
+                  size={24}
+                  color={CORES.textoSecundario}
+                />
+                <TextInput
+                  ref={novaSenhaRef}
+                  style={[styles.entrada, semContornoWeb]}
+                  placeholder="Sua nova senha"
+                  placeholderTextColor={CORES.placeholder}
+                  value={novaSenha}
+                  onChangeText={(texto) => {
+                    setNovaSenha(texto);
+                    limparErros();
+                  }}
+                  secureTextEntry={!novaSenhaVisivel}
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="next"
+                  onSubmitEditing={() => confirmarSenhaRef.current?.focus()}
+                  onFocus={() => setCampoEmFoco('novaSenha')}
+                  onBlur={() => setCampoEmFoco(null)}
+                  accessibilityLabel="Nova senha"
+                />
+                <Pressable
+                  onPress={() => setNovaSenhaVisivel((atual) => !atual)}
+                  style={({ pressed }) => [styles.botaoMostrar, pressed && styles.pressionado]}
+                  accessibilityRole="button"
+                  accessibilityLabel={novaSenhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  <MaterialCommunityIcons
+                    name={novaSenhaVisivel ? 'eye-off-outline' : 'eye-outline'}
+                    size={18}
+                    color={CORES.primaria}
+                  />
+                  <Text style={styles.botaoMostrarTexto}>
+                    {novaSenhaVisivel ? 'Ocultar' : 'Mostrar'}
+                  </Text>
+                </Pressable>
+              </View>
+              <Text style={styles.dica}>{REGRA_SENHA_MENSAGEM}</Text>
+            </View>
+
+            <View style={styles.grupoCampo}>
+              <Text style={styles.rotulo}>Confirmar senha</Text>
+              <View style={[estiloCampo('confirmarSenha'), styles.campoSenha]}>
+                <MaterialCommunityIcons
+                  name="lock-check-outline"
+                  size={24}
+                  color={CORES.textoSecundario}
+                />
+                <TextInput
+                  ref={confirmarSenhaRef}
+                  style={[styles.entrada, semContornoWeb]}
+                  placeholder="Repita a nova senha"
+                  placeholderTextColor={CORES.placeholder}
+                  value={confirmarSenha}
+                  onChangeText={(texto) => {
+                    setConfirmarSenha(texto);
+                    limparErros();
+                  }}
+                  secureTextEntry={!confirmarSenhaVisivel}
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="go"
+                  onSubmitEditing={handleSubmit}
+                  onFocus={() => setCampoEmFoco('confirmarSenha')}
+                  onBlur={() => setCampoEmFoco(null)}
+                  accessibilityLabel="Confirmar senha"
+                />
+                <Pressable
+                  onPress={() => setConfirmarSenhaVisivel((atual) => !atual)}
+                  style={({ pressed }) => [styles.botaoMostrar, pressed && styles.pressionado]}
+                  accessibilityRole="button"
+                  accessibilityLabel={confirmarSenhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  <MaterialCommunityIcons
+                    name={confirmarSenhaVisivel ? 'eye-off-outline' : 'eye-outline'}
+                    size={18}
+                    color={CORES.primaria}
+                  />
+                  <Text style={styles.botaoMostrarTexto}>
+                    {confirmarSenhaVisivel ? 'Ocultar' : 'Mostrar'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.botaoConfirmar,
+                compacta && styles.botaoConfirmarCompacto,
+                !podeEnviar && styles.botaoConfirmarDesabilitado,
+                pressed && styles.pressionado,
+              ]}
+              onPress={handleSubmit}
+              disabled={!podeEnviar}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !podeEnviar, busy: Boolean(isSubmitting) }}
+            >
+              <Text style={styles.botaoConfirmarTexto}>
+                {isSubmitting ? 'Enviando...' : 'Enviar código'}
+              </Text>
+              {!isSubmitting ? (
+                <MaterialCommunityIcons name="email-outline" size={22} color={CORES.fundoBranco} />
+              ) : null}
             </Pressable>
           </View>
-          <Text style={styles.dica}>{REGRA_SENHA_MENSAGEM}</Text>
         </View>
-
-        <View style={styles.grupoCampo}>
-          <Text style={styles.rotulo}>Confirmar senha</Text>
-          <View style={[estiloCampo('confirmarSenha'), styles.campoSenha]}>
-            <MaterialCommunityIcons name="lock-check-outline" size={24} color={cores.textoSuave} />
-            <TextInput
-              ref={confirmarSenhaRef}
-              style={[styles.entrada, semContornoWeb]}
-              placeholder="Sua senha"
-              placeholderTextColor={cores.placeholder}
-              value={confirmarSenha}
-              onChangeText={setConfirmarSenha}
-              secureTextEntry={!confirmarSenhaVisivel}
-              autoCapitalize="none"
-              returnKeyType="go"
-              onSubmitEditing={handleSubmit}
-              onFocus={() => setCampoEmFoco('confirmarSenha')}
-              onBlur={() => setCampoEmFoco(null)}
-              accessibilityLabel="Confirmar senha"
-            />
-            <Pressable
-              onPress={() => setConfirmarSenhaVisivel((atual) => !atual)}
-              style={({ pressed }) => [styles.botaoMostrar, pressed && styles.pressionado]}
-              accessibilityRole="button"
-              accessibilityLabel={confirmarSenhaVisivel ? 'Ocultar senha' : 'Mostrar senha'}
-            >
-              <MaterialCommunityIcons
-                name={confirmarSenhaVisivel ? 'eye-off-outline' : 'eye-outline'}
-                size={18}
-                color={cores.destaqueTexto}
-              />
-              <Text style={styles.botaoMostrarTexto}>{confirmarSenhaVisivel ? 'Ocultar' : 'Mostrar'}</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.botaoConfirmar,
-            compacta && styles.botaoConfirmarCompacto,
-            !podeEnviar && styles.botaoConfirmarDesabilitado,
-            pressed && styles.pressionado,
-          ]}
-          onPress={handleSubmit}
-          disabled={!podeEnviar}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !podeEnviar, busy: Boolean(isSubmitting) }}
-        >
-          <Text style={styles.botaoConfirmarTexto}>{isSubmitting ? 'Enviando...' : 'Enviar código'}</Text>
-          {!isSubmitting ? <MaterialCommunityIcons name="email-outline" size={22} color="#ffffff" /> : null}
-        </Pressable>
-      </View>
-      </View>
       </ScrollView>
 
-      <Modal visible={mostrarCodigo} transparent animationType="fade" onRequestClose={() => setMostrarCodigo(false)}>
+      <Modal
+        visible={mostrarCodigo}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={fecharModalCodigo}
+      >
         <KeyboardAvoidingView
           style={styles.modalFundo}
           behavior={comportamentoTeclado()}
           enabled={Platform.OS !== 'web'}
         >
-          <View style={styles.modalCartao}>
+          <View style={styles.modalCartao} accessibilityViewIsModal>
             <Text style={styles.modalTitulo}>Código de verificação</Text>
             <Text style={styles.modalTexto}>
               Digite o código de 6 dígitos enviado para o seu e-mail.
@@ -344,11 +403,14 @@ export default function TelaRedefinirSenha({
             <TextInput
               style={styles.modalEntrada}
               value={codigo}
-              onChangeText={(texto) => setCodigo(texto.replace(/\D/g, '').slice(0, 6))}
+              onChangeText={(texto) => {
+                setCodigo(texto.replace(/\D/g, '').slice(0, 6));
+                limparErros();
+              }}
               keyboardType="number-pad"
               maxLength={6}
               placeholder="000000"
-              placeholderTextColor={cores.placeholder}
+              placeholderTextColor={CORES.placeholder}
               accessibilityLabel="Código de verificação"
             />
             {temErro ? (
@@ -364,10 +426,17 @@ export default function TelaRedefinirSenha({
               ]}
               onPress={handleConfirmarCodigo}
               disabled={Boolean(isSubmitting) || codigo.length !== 6}
+              accessibilityRole="button"
             >
-              <Text style={styles.botaoConfirmarTexto}>{isSubmitting ? 'Salvando...' : 'Confirmar senha'}</Text>
+              <Text style={styles.botaoConfirmarTexto}>
+                {isSubmitting ? 'Salvando...' : 'Confirmar senha'}
+              </Text>
             </Pressable>
-            <Pressable onPress={() => setMostrarCodigo(false)} style={styles.modalCancelar}>
+            <Pressable
+              onPress={fecharModalCodigo}
+              style={({ pressed }) => [styles.modalCancelar, pressed && styles.pressionado]}
+              accessibilityRole="button"
+            >
               <Text style={styles.modalCancelarTexto}>Cancelar</Text>
             </Pressable>
           </View>
@@ -381,6 +450,7 @@ const styles = StyleSheet.create({
   teclado: {
     flex: 1,
     width: '100%',
+    backgroundColor: CORES.fundoPagina,
   },
   rolagemArea: {
     flex: 1,
@@ -391,10 +461,10 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    backgroundColor: cores.fundo,
+    backgroundColor: CORES.fundoPagina,
   },
   cabecalho: {
-    backgroundColor: cores.destaque,
+    backgroundColor: CORES.primaria,
     paddingTop: 28,
     paddingBottom: 36,
     paddingHorizontal: 24,
@@ -410,16 +480,19 @@ const styles = StyleSheet.create({
   },
   botaoVoltar: {
     position: 'absolute',
-    top: 22,
-    left: 16,
+    top: 18,
+    left: 12,
     zIndex: 1,
-    padding: 4,
+    minWidth: ALVO_TOQUE_MINIMO,
+    minHeight: ALVO_TOQUE_MINIMO,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   nomeApp: {
     fontSize: 30,
     lineHeight: 36,
     fontWeight: '800',
-    color: '#ffffff',
+    color: CORES.fundoBranco,
   },
   nomeAppCompacto: {
     fontSize: 26,
@@ -428,14 +501,14 @@ const styles = StyleSheet.create({
   slogan: {
     fontSize: 15,
     lineHeight: 20,
-    color: '#ffffff',
+    color: CORES.fundoBranco,
     textAlign: 'center',
   },
   formulario: {
     marginTop: -24,
     marginHorizontal: 16,
     marginBottom: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
     borderRadius: 24,
     paddingTop: 18,
     paddingHorizontal: 18,
@@ -461,7 +534,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 30,
     fontWeight: '800',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   tituloCompacto: {
     fontSize: 20,
@@ -469,70 +542,71 @@ const styles = StyleSheet.create({
   },
   subtitulo: {
     fontSize: 15,
-    lineHeight: 20,
-    color: cores.textoApoio,
+    lineHeight: 21,
+    color: CORES.textoSecundario,
   },
   alertaErro: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    padding: 10,
+    padding: 12,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: cores.erroBorda,
-    backgroundColor: cores.erroFundo,
+    borderColor: CORES.erroBorda,
+    backgroundColor: CORES.erroFundo,
   },
   alertaErroTexto: {
     flex: 1,
     fontSize: 15,
-    lineHeight: 20,
-    color: cores.erroTexto,
+    lineHeight: 21,
+    color: CORES.erroTextoEscuro,
+    fontWeight: '600',
   },
   grupoCampo: {
     gap: 6,
   },
   rotulo: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 21,
     fontWeight: '700',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   campo: {
-    height: 52,
+    height: 54,
     borderWidth: 2,
-    borderColor: cores.borda,
+    borderColor: CORES.bordaForte,
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingLeft: 14,
     paddingRight: 14,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   campoCompacto: {
-    height: 48,
+    height: 50,
   },
   campoSenha: {
     paddingRight: 6,
   },
   campoErro: {
-    borderColor: cores.erro,
+    borderColor: CORES.erro,
   },
   campoFoco: {
-    borderColor: cores.bordaFoco,
+    borderColor: CORES.primaria,
   },
   entrada: {
     flex: 1,
     minWidth: 0,
     height: '100%',
     fontSize: 17,
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   botaoMostrar: {
-    height: 38,
-    paddingHorizontal: 8,
+    height: 40,
+    paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: cores.botaoMostrarFundo,
+    backgroundColor: CORES.primariaClara,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -540,18 +614,18 @@ const styles = StyleSheet.create({
   botaoMostrarTexto: {
     fontSize: 14,
     fontWeight: '700',
-    color: cores.destaqueTexto,
+    color: CORES.primaria,
   },
   dica: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: cores.textoSuave,
+    fontSize: 14,
+    lineHeight: 20,
+    color: CORES.textoSecundario,
   },
   botaoConfirmar: {
     height: 54,
     marginTop: 4,
     borderRadius: 27,
-    backgroundColor: cores.destaque,
+    backgroundColor: CORES.primaria,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -561,19 +635,19 @@ const styles = StyleSheet.create({
     height: 50,
   },
   botaoConfirmarDesabilitado: {
-    opacity: 0.7,
+    opacity: 0.6,
   },
   botaoConfirmarTexto: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#ffffff',
+    color: CORES.fundoBranco,
   },
   pressionado: {
     opacity: 0.85,
   },
   modalFundo: {
     flex: 1,
-    backgroundColor: 'rgba(20, 24, 40, 0.45)',
+    backgroundColor: CORES.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -581,47 +655,48 @@ const styles = StyleSheet.create({
   },
   modalCartao: {
     width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#ffffff',
+    maxWidth: 350,
+    backgroundColor: CORES.fundoBranco,
     borderRadius: 20,
-    padding: 16,
+    padding: 20,
     gap: 12,
   },
   modalTitulo: {
     fontSize: 20,
     fontWeight: '800',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   modalTexto: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: cores.textoApoio,
+    fontSize: 15,
+    lineHeight: 21,
+    color: CORES.textoSecundario,
   },
   modalErro: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
-    color: cores.erro,
+    color: CORES.erro,
     textAlign: 'center',
   },
   modalEntrada: {
     width: '100%',
-    height: 52,
-    borderWidth: 1,
-    borderColor: cores.borda,
+    height: 54,
+    borderWidth: 1.5,
+    borderColor: CORES.bordaForte,
     borderRadius: 12,
     paddingHorizontal: 12,
     fontSize: 22,
     letterSpacing: 4,
     textAlign: 'center',
-    color: cores.texto,
+    color: CORES.textoPrincipal,
   },
   modalCancelar: {
+    minHeight: 44,
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
   },
   modalCancelarTexto: {
-    color: cores.textoApoio,
+    fontSize: 16,
+    color: CORES.textoSecundario,
     fontWeight: '700',
   },
 });
-

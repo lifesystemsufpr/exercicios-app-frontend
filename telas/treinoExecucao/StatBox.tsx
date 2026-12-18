@@ -1,12 +1,11 @@
-import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { cores } from './cores';
 
 type StatBoxProps = {
-  label: string;
-  valor: string;
-  compacta?: boolean;
+  readonly label: string;
+  readonly valor: string;
+  readonly compacta?: boolean;
 };
 
 export default function StatBox({ label, valor, compacta = false }: StatBoxProps) {
@@ -26,22 +25,24 @@ const styles = StyleSheet.create({
     borderColor: cores.borda,
     backgroundColor: cores.cartao,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
   containerCompacto: {
     paddingVertical: 6,
   },
   label: {
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '600',
     color: cores.textoSecundario,
     marginBottom: 2,
   },
   valor: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
     color: cores.texto,
   },
   valorCompacto: {
-    fontSize: 14,
+    fontSize: 15,
   },
 });

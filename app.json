@@ -33,16 +33,13 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#3b5cff"
+          "icon": "./assets/meraki_icone.png",
+          "color": "#3250d8"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
-    "notification": {
-      "icon": "./assets/icon.png",
-      "color": "#3b5cff"
-    },
     "extra": {
       "apiUrl": "https://meraki.lifesystems.dev/api",
       "eas": {

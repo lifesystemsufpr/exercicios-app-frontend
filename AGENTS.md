@@ -1,3 +1,3 @@
-# Expo HAS CHANGED
+# Expo SDK 54
 
-Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before writing any code.
+Consulte a documentação oficial do Expo SDK 54 (`~54.0.37`) em https://docs.expo.dev/versions/v54.0.0/ antes de alterar configurações nativas ou dependências.

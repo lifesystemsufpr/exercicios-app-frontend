@@ -1,4 +1,5 @@
-export type GeneroAvatarPerfil = 'FEMININO' | 'MASCULINO';
+export type GeneroAvatar = 'FEMININO' | 'MASCULINO';
+export type GeneroAvatarPerfil = GeneroAvatar;
 
 export interface ProximoNivelPerfilDTO {
   nivelAtual: string;
@@ -14,7 +15,7 @@ export interface PerfilParticipanteDTO {
   categoria: string;
   pontos: number;
   totalTreinosConcluidos: number;
-  avatarGenero: GeneroAvatarPerfil | null;
+  avatarGenero: GeneroAvatar | null;
   nomeAvatar: string | null;
   proximoNivel: ProximoNivelPerfilDTO;
 }

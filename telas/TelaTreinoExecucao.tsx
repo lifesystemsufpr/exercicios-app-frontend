@@ -1,7 +1,17 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AcoesTreino from './treinoExecucao/AcoesTreino';
 import { cores } from './treinoExecucao/cores';
@@ -13,14 +23,16 @@ import StatsRow from './treinoExecucao/StatsRow';
 import TelaDescanso from './treinoExecucao/TelaDescanso';
 import TimerExecucao from './treinoExecucao/TimerExecucao';
 import { DESCANSO_INICIAL_SEGUNDOS, useTreinoExecucao } from '../hooks/useTreinoExecucao';
+import { preCarregarVideosTreino } from '../services/videoCache';
+import { ALVO_TOQUE_MINIMO, CORES, RAIOS } from '../theme/tokens';
 import type { RegistroExecucao, TreinoDetalhadoDTO } from '../types/treino';
 import { useDimensoesTela } from '../utils/layoutTela';
 
 type TelaTreinoExecucaoProps = {
-  treino: TreinoDetalhadoDTO;
-  participanteId: number;
-  onFinish?: (registro: RegistroExecucao, sessaoId: number | null) => void;
-  onBackPress?: () => void;
+  readonly treino: TreinoDetalhadoDTO;
+  readonly participanteId: number;
+  readonly onFinish?: (registro: RegistroExecucao, sessaoId: number | null) => void;
+  readonly onBackPress?: () => void;
 };
 
 export default function TelaTreinoExecucao({
@@ -45,12 +57,16 @@ export default function TelaTreinoExecucao({
     isConfirmModalOpen,
     percentualConcluido,
     descansoInicial,
+    iniciandoSessao,
+    finalizando,
+    erroFinalizar,
     erroIniciar,
     pausar,
     retomar,
     pedirFinalizar,
     confirmarFinalizar,
     continuarTreino,
+    tentarFinalizarNovamente,
   } = useTreinoExecucao(treino, participanteId);
 
   const jaNotificouRef = React.useRef(false);
@@ -61,23 +77,118 @@ export default function TelaTreinoExecucao({
     }
   }, [registro, onFinish, sessaoId]);
 
-  const pausado = status === 'PAUSADO';
+  const urlAtual = exercicioAtual?.exercicio.videoUrl;
+  const urlProximo = proximoExercicio?.exercicio.videoUrl;
+  React.useEffect(() => {
+    void preCarregarVideosTreino([urlAtual, urlProximo]);
+  }, [urlAtual, urlProximo]);
 
-  // Altura mínima do vídeo proporcional à tela — em telas altas o flex ocupa o resto.
+  React.useEffect(() => {
+    const assinatura = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (erroIniciar) {
+        onBackPress?.();
+        return true;
+      }
+      if (status === 'CONCLUIDA' || status === 'INTERROMPIDA') {
+        handleMensagemFinalizacaoConcluida();
+        return true;
+      }
+      if (isConfirmModalOpen) {
+        continuarTreino();
+        return true;
+      }
+      pedirFinalizar();
+      return true;
+    });
+    return () => assinatura.remove();
+  }, [
+    continuarTreino,
+    erroIniciar,
+    handleMensagemFinalizacaoConcluida,
+    isConfirmModalOpen,
+    onBackPress,
+    pedirFinalizar,
+    status,
+  ]);
+
+  const pausado = status === 'PAUSADO';
   const alturaMinimaMidia = compacta
     ? Math.round(alturaShell * 0.28)
     : Math.round(alturaShell * 0.34);
 
-  if (erroIniciar) {
+  if (erroIniciar || !exercicioAtual) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <View style={styles.erroContainer}>
-          <Text style={styles.erroTitulo}>Não foi possível iniciar o treino</Text>
-          <Text style={styles.erroMensagem}>{erroIniciar}</Text>
-          <Pressable style={styles.erroBotao} onPress={onBackPress}>
-            <Text style={styles.erroBotaoTexto}>Voltar</Text>
+        <View style={styles.estadoCentral}>
+          <Text style={styles.estadoTitulo}>Não foi possível iniciar o treino</Text>
+          <Text style={styles.estadoMensagem}>
+            {erroIniciar ?? 'Nenhum exercício encontrado para este treino.'}
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.estadoBotao, pressed && styles.pressionado]}
+            onPress={onBackPress}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Text style={styles.estadoBotaoTexto}>Voltar</Text>
           </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (iniciandoSessao) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={styles.estadoCentral}>
+          <ActivityIndicator size="large" color={cores.azul} />
+          <Text style={styles.estadoTitulo}>Preparando seu treino...</Text>
+          <Text style={styles.estadoMensagem}>Conectando com o servidor para registrar sua sessão.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (finalizando) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={styles.estadoCentral}>
+          <ActivityIndicator size="large" color={cores.azul} />
+          <Text style={styles.estadoTitulo}>Salvando seu treino...</Text>
+          <Text style={styles.estadoMensagem}>Aguarde um instante enquanto registramos seu progresso.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (erroFinalizar) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={styles.estadoCentral}>
+          <Text style={styles.estadoTitulo}>Não foi possível salvar o treino</Text>
+          <Text style={styles.estadoMensagem}>{erroFinalizar}</Text>
+          <View style={styles.acoesErroFinalizar}>
+            <Pressable
+              style={({ pressed }) => [styles.estadoBotao, pressed && styles.pressionado]}
+              onPress={tentarFinalizarNovamente}
+              accessibilityRole="button"
+              accessibilityLabel="Tentar salvar novamente"
+            >
+              <Text style={styles.estadoBotaoTexto}>Tentar novamente</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.estadoBotaoSecundario, pressed && styles.pressionado]}
+              onPress={handleMensagemFinalizacaoConcluida}
+              accessibilityRole="button"
+              accessibilityLabel="Sair sem salvar"
+            >
+              <Text style={styles.estadoBotaoSecundarioTexto}>Voltar ao início</Text>
+            </Pressable>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -85,7 +196,7 @@ export default function TelaTreinoExecucao({
 
   if (status === 'CONCLUIDA' || status === 'INTERROMPIDA') {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <ModalFinalizarTreino
           visivel
@@ -108,7 +219,7 @@ export default function TelaTreinoExecucao({
         : exercicioAtual.descansoSegundos;
 
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
         <TelaDescanso
           segundosRestantes={remaining}
@@ -116,6 +227,7 @@ export default function TelaTreinoExecucao({
           proximaSerie={proximaSerieExibida}
           nomeProximoExercicio={nomeProximoExibido}
           pausado={pausado}
+          descansoInicial={descansoInicial}
           compacta={compacta}
           onTogglePause={pausado ? retomar : pausar}
           onFinalizar={pedirFinalizar}
@@ -131,9 +243,6 @@ export default function TelaTreinoExecucao({
   }
 
   const instrucoes = exercicioAtual.exercicio.instrucao ?? [];
-  // Descanso exibido = o que virá após a série atual (entre séries ou transição
-  // para o próximo exercício). Evita mostrar 0s quando só há 1 série e o
-  // descanso real é o de transição.
   const ultimaSerieDoExercicioAtual = serieAtual >= exercicioAtual.series;
   const descansoExibido =
     ultimaSerieDoExercicioAtual && proximoExercicio
@@ -143,14 +252,13 @@ export default function TelaTreinoExecucao({
         : exercicioAtual.descansoSegundos;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar style="dark" />
-      {/*
-        Vídeo (flex:1) preenche o espaço entre o cabeçalho e o bloco inferior.
-        Assim não sobra “buraco” embaixo e o Finalizar permanece sempre visível.
-        object-fit/contain no player evita distorção e corte do conteúdo.
-      */}
-      <View style={styles.corpo}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         <ExercicioHeader
           indice={exercicioIndex + 1}
           total={treino.itens.length}
@@ -159,13 +267,21 @@ export default function TelaTreinoExecucao({
           onBackPress={pedirFinalizar}
         />
 
-        <View style={[styles.midiaWrap, { minHeight: Math.max(140, alturaMinimaMidia) }]}>
+        <View style={[styles.midiaWrap, { height: Math.max(200, alturaMinimaMidia) }]}>
           <ExercicioMidia
             videoUrl={exercicioAtual.exercicio.videoUrl}
             velocidade={exercicioAtual.velocidadeExecucao}
             duracaoTotalSegundos={exercicioAtual.duracaoEstimadaSegundos}
             isPaused={pausado}
           />
+          {pausado ? (
+            <View style={styles.overlayPausado} accessibilityRole="alert">
+              <View style={styles.badgePausado}>
+                <MaterialCommunityIcons name="pause-circle" size={22} color="#ffffff" />
+                <Text style={styles.badgePausadoTexto}>Treino pausado</Text>
+              </View>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.rodape}>
@@ -181,6 +297,7 @@ export default function TelaTreinoExecucao({
             totalSeries={exercicioAtual.series}
             duracaoSegundos={exercicioAtual.duracaoEstimadaSegundos}
             descansoSegundos={descansoExibido}
+            rotuloDescanso={exercicioAtual.series > 1 ? 'Descanso' : 'Intervalo'}
             compacta={compacta}
           />
 
@@ -194,7 +311,7 @@ export default function TelaTreinoExecucao({
             />
           </View>
         </View>
-      </View>
+      </ScrollView>
 
       <ModalFinalizarTreino
         visivel={isConfirmModalOpen}
@@ -211,61 +328,109 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: cores.fundo,
   },
-  corpo: {
+  scroll: {
     flex: 1,
-    minHeight: 0,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 16,
   },
   midiaWrap: {
-    flex: 1,
-    minHeight: 0,
     marginHorizontal: 16,
-    marginBottom: 4,
+    marginBottom: 8,
+    position: 'relative',
+  },
+  overlayPausado: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 18,
+    backgroundColor: 'rgba(15, 20, 35, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgePausado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: RAIOS.pilula,
+    backgroundColor: CORES.primaria,
+  },
+  badgePausadoTexto: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
   },
   rodape: {
     flexShrink: 0,
   },
   timerWrap: {
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   timerWrapCompacto: {
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   acoesWrap: {
-    paddingBottom: 10,
-    paddingTop: 4,
+    paddingBottom: 12,
+    paddingTop: 14,
   },
-  erroContainer: {
+  estadoCentral: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
+    gap: 12,
   },
-  erroTitulo: {
-    fontSize: 18,
+  estadoTitulo: {
+    fontSize: 20,
     fontWeight: '800',
     color: cores.texto,
-    marginBottom: 12,
     textAlign: 'center',
   },
-  erroMensagem: {
-    fontSize: 14,
-    lineHeight: 20,
+  estadoMensagem: {
+    fontSize: 16,
+    lineHeight: 23,
     color: cores.textoSecundario,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 8,
   },
-  erroBotao: {
-    height: 46,
+  acoesErroFinalizar: {
+    width: '100%',
+    gap: 12,
+    marginTop: 8,
+  },
+  estadoBotao: {
+    minHeight: ALVO_TOQUE_MINIMO,
     paddingHorizontal: 28,
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: RAIOS.medio,
     backgroundColor: cores.azul,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  erroBotaoTexto: {
-    fontSize: 15,
+  estadoBotaoTexto: {
+    fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  estadoBotaoSecundario: {
+    minHeight: ALVO_TOQUE_MINIMO,
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: RAIOS.medio,
+    borderWidth: 1.5,
+    borderColor: cores.borda,
+    backgroundColor: cores.cartao,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  estadoBotaoSecundarioTexto: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: cores.texto,
+  },
+  pressionado: {
+    opacity: 0.82,
   },
 });

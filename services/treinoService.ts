@@ -2,12 +2,45 @@ import Constants from 'expo-constants';
 
 import type { TreinoDetalhadoDTO } from '../types/treino';
 import type { EngajamentoDTO } from '../types/engajamento';
-import type { PerfilParticipanteDTO } from '../types/perfil';
+import type { GeneroAvatar, PerfilParticipanteDTO } from '../types/perfil';
 import type { InicioParticipanteDTO } from '../types/inicio';
 import type { ResultadoFeedback } from '../types/premios';
-import { definirTokenSessao, notificarSessaoExpirada, obterTokenSessao, ROTAS_PUBLICAS } from './sessao';
+import {
+  definirTokenSessao,
+  limparSessaoPersistida,
+  notificarSessaoExpirada,
+  obterTokenSessao,
+  ROTAS_PUBLICAS,
+  salvarSessaoPersistida,
+} from './sessao';
+
+export type { GeneroAvatar };
 
 const DEFAULT_API_BASE_URL = 'https://meraki.lifesystems.dev/api';
+const API_TIMEOUT_MS = 10000;
+const CACHE_TTL_MS = 30000;
+
+type CacheEntrada<T> = {
+  readonly valor: T;
+  readonly expiraEm: number;
+};
+
+let cachePerfil: { participanteId: number; entrada: CacheEntrada<PerfilParticipanteDTO> } | null =
+  null;
+let cacheEngajamento: CacheEntrada<EngajamentoDTO> | null = null;
+
+export function invalidarCacheSessao(): void {
+  cachePerfil = null;
+  cacheEngajamento = null;
+}
+
+export function invalidarCacheEngajamento(): void {
+  cacheEngajamento = null;
+}
+
+export function invalidarCachePerfil(): void {
+  cachePerfil = null;
+}
 
 function semBarraFinal(url: string): string {
   return url.replace(/\/+$/, '');
@@ -36,10 +69,12 @@ export function resolverApiBaseUrl(): string {
 }
 
 const API_BASE_URL = resolverApiBaseUrl();
-const API_TIMEOUT_MS = 10000;
 
-function mensagemErroApi(payload: { error?: string }, fallback: string): string {
-  const texto = typeof payload.error === 'string' && payload.error.trim() ? payload.error : fallback;
+function mensagemErroApi(payload: { error?: unknown } | null, fallback: string): string {
+  const texto =
+    payload && typeof payload.error === 'string' && payload.error.trim()
+      ? payload.error.trim()
+      : fallback;
   if (/\.env|SMTP_[A-Z_]+/i.test(texto)) {
     return 'Não foi possível enviar o e-mail. Tente novamente.';
   }
@@ -47,7 +82,8 @@ function mensagemErroApi(payload: { error?: string }, fallback: string): string 
 }
 
 function caminhoDaUrl(input: RequestInfo | URL): string {
-  const bruto = typeof input === 'string' ? input : input instanceof URL ? input.pathname : String(input);
+  const bruto =
+    typeof input === 'string' ? input : input instanceof URL ? input.pathname : String(input);
   try {
     return new URL(bruto, API_BASE_URL).pathname;
   } catch {
@@ -84,28 +120,56 @@ function cabecalhosComSessao(init?: RequestInit): Record<string, string> {
 
 async function fetchComTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const signalExterno = init?.signal;
+
+  const cancelarPorExterno = () => controller.abort();
+  if (signalExterno) {
+    if (signalExterno.aborted) {
+      controller.abort();
+    } else {
+      signalExterno.addEventListener('abort', cancelarPorExterno, { once: true });
+    }
+  }
+
+  let expirouTimeout = false;
+  const timeoutId = setTimeout(() => {
+    expirouTimeout = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
 
   try {
-    return await fetch(input, { ...init, headers: cabecalhosComSessao(init), signal: controller.signal });
+    return await fetch(input, {
+      ...init,
+      headers: cabecalhosComSessao(init),
+      signal: controller.signal,
+    });
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('Tempo de conexão esgotado com o servidor. Verifique a URL da API.');
+    if (error instanceof Error && error.name === 'AbortError' && expirouTimeout) {
+      throw new Error('Tempo de conexão esgotado com o servidor. Verifique sua internet e tente novamente.');
     }
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    signalExterno?.removeEventListener('abort', cancelarPorExterno);
   }
 }
 
 async function tratarResposta(response: Response, mensagemErro: string): Promise<void> {
   if (response.status === 401 && !rotaPublica(caminhoDaUrl(response.url))) {
+    invalidarCacheSessao();
     notificarSessaoExpirada();
   }
   if (!response.ok) {
-    const payload = await response.clone().json().catch(() => null);
-    throw new Error(payload?.error || `${mensagemErro} (status ${response.status})`);
+    const payload = (await response.clone().json().catch(() => null)) as { error?: unknown } | null;
+    throw new Error(mensagemErroApi(payload, mensagemErro));
   }
+}
+
+function garantirObjeto(valor: unknown, mensagem: string): Record<string, unknown> {
+  if (!valor || typeof valor !== 'object') {
+    throw new Error(mensagem);
+  }
+  return valor as Record<string, unknown>;
 }
 
 export interface ParticipanteLogado {
@@ -123,14 +187,33 @@ export async function login(cpf: string, senha: string): Promise<ParticipanteLog
     body: JSON.stringify({ cpf, senha }),
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
 
   if (!response.ok) {
-    throw new Error(payload.error || 'Não foi possível entrar');
+    throw new Error(mensagemErroApi(payload, 'Não foi possível entrar'));
   }
 
-  definirTokenSessao(payload.token);
-  return payload;
+  const dados = garantirObjeto(payload, 'Resposta inválida do servidor ao fazer login.');
+  if (
+    typeof dados.participanteId !== 'number' ||
+    typeof dados.token !== 'string' ||
+    !dados.token
+  ) {
+    throw new Error('Resposta incompleta do servidor ao fazer login.');
+  }
+
+  const sessao: ParticipanteLogado = {
+    participanteId: dados.participanteId,
+    nome: typeof dados.nome === 'string' ? dados.nome : 'Participante',
+    cpf: typeof dados.cpf === 'string' ? dados.cpf : cpf,
+    token: dados.token,
+    avatarConfigurado: Boolean(dados.avatarConfigurado),
+  };
+
+  invalidarCacheSessao();
+  definirTokenSessao(sessao.token);
+  await salvarSessaoPersistida(sessao);
+  return sessao;
 }
 
 export async function solicitarCodigoSenha(
@@ -142,7 +225,7 @@ export async function solicitarCodigoSenha(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ cpf, dataNascimento }),
   });
-  const payload = await response.json().catch(() => ({}));
+  const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
   if (!response.ok) {
     throw new Error(mensagemErroApi(payload, 'Não foi possível enviar o código'));
   }
@@ -160,7 +243,7 @@ export async function redefinirSenha(
     body: JSON.stringify({ cpf, novaSenha, confirmacaoSenha, codigo }),
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
 
   if (!response.ok) {
     throw new Error(mensagemErroApi(payload, 'Os dados informados não conferem'));
@@ -169,17 +252,20 @@ export async function redefinirSenha(
 
 export async function encerrarSessao(): Promise<void> {
   const token = obterTokenSessao();
+  invalidarCacheSessao();
   if (!token) {
+    await limparSessaoPersistida();
     return;
   }
   try {
     await fetchComTimeout(`${API_BASE_URL}/auth/logout`, { method: 'POST' });
+  } catch {
+    // Falha de rede no logout remoto não deve impedir encerrar sessão local.
   } finally {
     definirTokenSessao(null);
+    await limparSessaoPersistida();
   }
 }
-
-export type GeneroAvatar = 'FEMININO' | 'MASCULINO';
 
 export async function salvarAvatar(
   participanteId: number,
@@ -192,49 +278,50 @@ export async function salvarAvatar(
     body: JSON.stringify({ avatarGenero: genero, nomeAvatar }),
   });
 
-  const payload = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(payload.error || 'Não foi possível salvar o avatar');
-  }
-}
-
-export async function buscarTreinoAtivo(treinoId: number): Promise<TreinoDetalhadoDTO> {
-  const response = await fetchComTimeout(`${API_BASE_URL}/treinos/${treinoId}/execucao`);
-  await tratarResposta(response, 'Não foi possível carregar o treino');
-  return response.json();
+  await tratarResposta(response, 'Não foi possível salvar o avatar');
+  invalidarCachePerfil();
+  invalidarCacheEngajamento();
 }
 
 export async function buscarTreinoAtivoDoParticipante(
   participanteId: number,
+  signal?: AbortSignal,
 ): Promise<TreinoDetalhadoDTO> {
   const response = await fetchComTimeout(
     `${API_BASE_URL}/treinos/participante/${participanteId}/ativo`,
+    { signal },
   );
   await tratarResposta(response, 'Não foi possível carregar o treino do participante');
-  return response.json();
+  const dados = garantirObjeto(await response.json(), 'Resposta inválida do treino ativo.');
+  if (!Array.isArray(dados.itens)) {
+    throw new Error('Formato inesperado dos exercícios do treino.');
+  }
+  return dados as unknown as TreinoDetalhadoDTO;
 }
 
 export async function iniciarSessao(
   treinoId: number,
   participanteId: number,
+  signal?: AbortSignal,
 ): Promise<{ sessaoId: number }> {
   const response = await fetchComTimeout(`${API_BASE_URL}/sessoes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ treinoId, participanteId }),
+    signal,
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
 
-  // Lê a mensagem do backend (ex.: "Você já completou o treino de hoje...",
-  // devolvida com 409 quando o participante tenta um 2º treino no mesmo dia)
-  // em vez do erro genérico, pra mostrar pro participante o motivo real.
   if (!response.ok) {
-    throw new Error(payload.error || 'Não foi possível iniciar a sessão');
+    throw new Error(mensagemErroApi(payload, 'Não foi possível iniciar a sessão'));
   }
 
-  return payload;
+  const dados = garantirObjeto(payload, 'Resposta inválida ao iniciar a sessão.');
+  if (typeof dados.sessaoId !== 'number') {
+    throw new Error('Identificador da sessão não retornado pelo servidor.');
+  }
+  return { sessaoId: dados.sessaoId };
 }
 
 export async function registrarProgresso(
@@ -267,6 +354,8 @@ export async function finalizarSessao(
     body: JSON.stringify(dados),
   });
   await tratarResposta(response, 'Não foi possível finalizar a sessão');
+  invalidarCacheEngajamento();
+  invalidarCachePerfil();
 }
 
 /** Salva a nota de esforço e devolve o que o treino rendeu (para o pop-up de prêmios). */
@@ -281,14 +370,22 @@ export async function enviarFeedback(sessaoId: number, rating: number): Promise<
   });
 
   await tratarResposta(response, 'Não foi possível enviar a avaliação');
+  invalidarCacheEngajamento();
+  invalidarCachePerfil();
 
   // A avaliação já foi salva; se o corpo não vier como esperado, só não mostramos o pop-up.
   try {
-    const dados = await response.json();
+    const dados = (await response.json()) as {
+      resumoSessao?: ResultadoFeedback['resumoSessao'];
+      gamificacao?: { estrelas?: unknown; trofeus?: unknown };
+    };
     return {
       resumoSessao: dados?.resumoSessao ?? null,
       totais: dados?.gamificacao
-        ? { estrelas: Number(dados.gamificacao.estrelas) || 0, trofeus: Number(dados.gamificacao.trofeus) || 0 }
+        ? {
+            estrelas: Number(dados.gamificacao.estrelas) || 0,
+            trofeus: Number(dados.gamificacao.trofeus) || 0,
+          }
         : null,
     };
   } catch {
@@ -296,46 +393,98 @@ export async function enviarFeedback(sessaoId: number, rating: number): Promise<
   }
 }
 
-export async function buscarEngajamento(_participanteId: number): Promise<EngajamentoDTO> {
-  const response = await fetchComTimeout(`${API_BASE_URL}/engajamento`);
+export async function buscarEngajamento(
+  _participanteId: number,
+  opcoes?: { forcarAtualizacao?: boolean; signal?: AbortSignal },
+): Promise<EngajamentoDTO> {
+  const agora = Date.now();
+  if (!opcoes?.forcarAtualizacao && cacheEngajamento && cacheEngajamento.expiraEm > agora) {
+    return cacheEngajamento.valor;
+  }
+
+  const response = await fetchComTimeout(`${API_BASE_URL}/engajamento`, {
+    signal: opcoes?.signal,
+  });
 
   await tratarResposta(response, 'Não foi possível carregar o engajamento');
-  return response.json();
+  const dados = garantirObjeto(
+    await response.json(),
+    'Resposta inválida do ranking e engajamento.',
+  ) as unknown as EngajamentoDTO;
+  cacheEngajamento = { valor: dados, expiraEm: Date.now() + CACHE_TTL_MS };
+  return dados;
 }
 
-export async function buscarPerfilParticipante(participanteId: number): Promise<PerfilParticipanteDTO> {
-  const response = await fetchComTimeout(`${API_BASE_URL}/participantes/${participanteId}/perfil`);
+export async function buscarPerfilParticipante(
+  participanteId: number,
+  opcoes?: { forcarAtualizacao?: boolean; signal?: AbortSignal },
+): Promise<PerfilParticipanteDTO> {
+  const agora = Date.now();
+  if (
+    !opcoes?.forcarAtualizacao &&
+    cachePerfil &&
+    cachePerfil.participanteId === participanteId &&
+    cachePerfil.entrada.expiraEm > agora
+  ) {
+    return cachePerfil.entrada.valor;
+  }
+
+  const response = await fetchComTimeout(`${API_BASE_URL}/participantes/${participanteId}/perfil`, {
+    signal: opcoes?.signal,
+  });
   await tratarResposta(response, 'Não foi possível carregar o perfil');
-  return response.json();
+  const dados = garantirObjeto(
+    await response.json(),
+    'Resposta inválida do perfil do participante.',
+  ) as unknown as PerfilParticipanteDTO;
+  cachePerfil = {
+    participanteId,
+    entrada: { valor: dados, expiraEm: Date.now() + CACHE_TTL_MS },
+  };
+  return dados;
 }
 
 export async function buscarInicioParticipante(
   participanteId: number,
   mes: number,
   ano: number,
+  signal?: AbortSignal,
 ): Promise<InicioParticipanteDTO> {
   const response = await fetchComTimeout(
     `${API_BASE_URL}/participantes/${participanteId}/inicio?mes=${mes}&ano=${ano}`,
+    { signal },
   );
   await tratarResposta(response, 'Não foi possível carregar os dados da tela inicial');
-  return response.json();
+  return garantirObjeto(
+    await response.json(),
+    'Resposta inválida dos dados iniciais.',
+  ) as unknown as InicioParticipanteDTO;
 }
 
-export async function registrarTokenPush(participanteId: number, expoPushToken: string): Promise<void> {
-  const response = await fetchComTimeout(`${API_BASE_URL}/participantes/${participanteId}/push-token`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expoPushToken }),
-  });
+export async function registrarTokenPush(
+  participanteId: number,
+  expoPushToken: string,
+): Promise<void> {
+  const response = await fetchComTimeout(
+    `${API_BASE_URL}/participantes/${participanteId}/push-token`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expoPushToken }),
+    },
+  );
   await tratarResposta(response, 'Não foi possível registrar as notificações');
 }
 
 export async function removerTokenPush(participanteId: number): Promise<void> {
-  const response = await fetchComTimeout(`${API_BASE_URL}/participantes/${participanteId}/push-token`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expoPushToken: null }),
-  });
+  const response = await fetchComTimeout(
+    `${API_BASE_URL}/participantes/${participanteId}/push-token`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expoPushToken: null }),
+    },
+  );
   await tratarResposta(response, 'Não foi possível remover as notificações');
 }
 

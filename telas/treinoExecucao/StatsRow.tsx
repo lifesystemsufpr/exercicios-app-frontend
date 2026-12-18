@@ -1,4 +1,3 @@
-import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import StatBox from './StatBox';
@@ -8,6 +7,7 @@ type StatsRowProps = {
   totalSeries: number;
   duracaoSegundos: number;
   descansoSegundos: number;
+  rotuloDescanso?: string;
   compacta?: boolean;
 };
 
@@ -16,13 +16,14 @@ export default function StatsRow({
   totalSeries,
   duracaoSegundos,
   descansoSegundos,
+  rotuloDescanso = 'Descanso',
   compacta = false,
 }: StatsRowProps) {
   return (
     <View style={[styles.container, compacta && styles.containerCompacto]}>
       <StatBox label="Série" valor={`${serieAtual}/${totalSeries}`} compacta={compacta} />
       <StatBox label="Duração" valor={`${duracaoSegundos}s`} compacta={compacta} />
-      <StatBox label="Descanso" valor={`${descansoSegundos}s`} compacta={compacta} />
+      <StatBox label={rotuloDescanso} valor={`${descansoSegundos}s`} compacta={compacta} />
     </View>
   );
 }

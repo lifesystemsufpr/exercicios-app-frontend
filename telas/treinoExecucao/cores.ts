@@ -1,11 +1,14 @@
+import { CORES } from '../../theme/tokens';
+
 export const cores = {
-  fundo: '#f7f8fb',
-  cartao: '#ffffff',
-  texto: '#1d2433',
-  textoSecundario: '#6d7482',
-  azul: '#4467f2',
-  azulClaro: '#dfe7ff',
-  borda: '#e4e8f0',
-  vermelho: '#e5484d',
-  vermelhoDesabilitado: '#ee9d9b',
+  fundo: CORES.fundoPagina,
+  cartao: CORES.fundoBranco,
+  texto: CORES.textoPrincipal,
+  textoSecundario: CORES.textoSecundario,
+  azul: CORES.primaria,
+  azulClaro: CORES.primariaClara,
+  borda: CORES.borda,
+  vermelho: CORES.erro,
+  vermelhoFundo: CORES.erroFundo,
+  vermelhoBorda: CORES.erroBorda,
 };

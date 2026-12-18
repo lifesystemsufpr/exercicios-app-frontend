@@ -1,24 +1,25 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React from 'react';
+import type React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { FaseTreino, RankingFaseDTO, RankingItemDTO } from '../../types/engajamento';
-import { coresRanking, corDaFase, estiloBase, iconesPremio } from './estilo';
+import type { RankingFaseDTO, RankingItemDTO } from '../../types/engajamento';
+import type { FaseTreino } from '../../types/treino';
+import { coresRanking, estiloBase, iconesPremio, obterCorDaFase } from './estilo';
 
-interface TabelaRankingProps {
-  ranking: RankingFaseDTO;
-  fase: FaseTreino;
-  faseLabel: string;
-}
+type TabelaRankingProps = {
+  readonly ranking: RankingFaseDTO;
+  readonly fase: FaseTreino;
+  readonly faseLabel: string;
+};
 
 const colunas = [
-  { chave: 'pontos', icone: iconesPremio.pontos, rotulo: 'Pontos' },
-  { chave: 'estrelas', icone: iconesPremio.estrelas, rotulo: 'Estrelas' },
-  { chave: 'medalhas', icone: iconesPremio.medalhas, rotulo: 'Medalhas' },
-  { chave: 'trofeus', icone: iconesPremio.trofeus, rotulo: 'Troféus' },
+  { chave: 'pontos', icone: iconesPremio.pontos, rotulo: 'Pontos', sigla: 'Pts' },
+  { chave: 'estrelas', icone: iconesPremio.estrelas, rotulo: 'Estrelas', sigla: 'Estr.' },
+  { chave: 'medalhas', icone: iconesPremio.medalhas, rotulo: 'Medalhas', sigla: 'Med.' },
+  { chave: 'trofeus', icone: iconesPremio.trofeus, rotulo: 'Troféus', sigla: 'Trof.' },
 ] as const;
 
-function LinhaRanking({ linha }: { linha: RankingItemDTO }) {
+function LinhaRanking({ linha }: { readonly linha: RankingItemDTO }): React.ReactElement {
   const nome = linha.ehVoce ? `Você (${linha.nome})` : linha.nome;
 
   return (
@@ -40,8 +41,16 @@ function LinhaRanking({ linha }: { linha: RankingItemDTO }) {
   );
 }
 
-export default function TabelaRanking({ ranking, fase, faseLabel }: TabelaRankingProps) {
-  const cor = corDaFase[fase];
+export default function TabelaRanking({
+  ranking,
+  fase,
+  faseLabel,
+}: TabelaRankingProps): React.ReactElement {
+  const cor = obterCorDaFase(fase);
+  const textoParticipantes =
+    ranking.totalParticipantes === 1
+      ? '1 participante nesta fase'
+      : `${ranking.totalParticipantes} participantes nesta fase`;
 
   return (
     <View style={[estiloBase.cartao, styles.cartao]}>
@@ -57,7 +66,8 @@ export default function TabelaRanking({ ranking, fase, faseLabel }: TabelaRankin
         <View style={styles.espacoNome} />
         {colunas.map((coluna) => (
           <View key={coluna.chave} style={styles.colunaIcone}>
-            <MaterialCommunityIcons name={coluna.icone} size={24} color={cor.principal} />
+            <MaterialCommunityIcons name={coluna.icone} size={20} color={cor.principal} />
+            <Text style={styles.colunaSigla}>{coluna.sigla}</Text>
           </View>
         ))}
       </View>
@@ -66,22 +76,22 @@ export default function TabelaRanking({ ranking, fase, faseLabel }: TabelaRankin
         <LinhaRanking key={linha.participanteId} linha={linha} />
       ))}
 
-      {ranking.participanteForaDoTopo && (
+      {ranking.participanteForaDoTopo ? (
         <>
           <Text style={styles.reticencias} importantForAccessibility="no">
             ⋯
           </Text>
           <LinhaRanking linha={ranking.participanteForaDoTopo} />
         </>
-      )}
+      ) : null}
 
-      {ranking.itens.length === 0 && (
-        <Text style={estiloBase.textoApoio}>Faça seu primeiro treino para entrar no ranking.</Text>
-      )}
+      {ranking.itens.length === 0 ? (
+        <Text style={[estiloBase.textoApoio, styles.vazio]}>
+          Faça seu primeiro treino para entrar no ranking.
+        </Text>
+      ) : null}
 
-      <Text style={[estiloBase.textoApoio, styles.rodape]}>
-        {ranking.totalParticipantes} participantes nesta fase
-      </Text>
+      <Text style={[estiloBase.textoApoio, styles.rodape]}>{textoParticipantes}</Text>
     </View>
   );
 }
@@ -96,6 +106,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 6,
     marginBottom: 6,
+    gap: 8,
   },
   selo: {
     borderRadius: 12,
@@ -112,9 +123,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 4,
   },
-  espacoPosicao: { width: 34 },
+  espacoPosicao: { width: 32 },
   espacoNome: { flex: 1 },
-  colunaIcone: { width: 44, alignItems: 'center' },
+  colunaIcone: {
+    width: 38,
+    alignItems: 'center',
+    gap: 2,
+  },
+  colunaSigla: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: coresRanking.textoSecundario,
+  },
   linha: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -126,19 +146,20 @@ const styles = StyleSheet.create({
     backgroundColor: coresRanking.azulClaro,
   },
   posicao: {
-    width: 34,
-    fontSize: 17,
+    width: 32,
+    fontSize: 16,
     color: coresRanking.texto,
   },
   nome: {
     flex: 1,
-    fontSize: 17,
+    fontSize: 16,
     color: coresRanking.texto,
+    paddingRight: 4,
   },
   valor: {
-    width: 44,
+    width: 38,
     textAlign: 'center',
-    fontSize: 17,
+    fontSize: 16,
     color: coresRanking.texto,
   },
   textoVoce: {
@@ -149,6 +170,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 18,
     color: coresRanking.textoSecundario,
+  },
+  vazio: {
+    paddingHorizontal: 6,
+    paddingVertical: 8,
   },
   rodape: {
     textAlign: 'center',

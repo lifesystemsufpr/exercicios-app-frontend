@@ -1,14 +1,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ALVO_TOQUE_MINIMO } from '../../theme/tokens';
 import { cores } from './cores';
 
 type InstrucoesExercicioProps = {
-  instrucoes: string[];
+  readonly instrucoes: string[];
 };
 
-// Não aparece nos mockups, mas o critério de aceitação pede "nome,
-// instruções" — fica colapsado por padrão para não alterar o visual da tela.
 export default function InstrucoesExercicio({ instrucoes }: InstrucoesExercicioProps) {
   const [aberto, setAberto] = React.useState(false);
 
@@ -18,7 +17,13 @@ export default function InstrucoesExercicio({ instrucoes }: InstrucoesExercicioP
 
   return (
     <View style={styles.container}>
-      <Pressable onPress={() => setAberto((v) => !v)} style={styles.toggle} hitSlop={8}>
+      <Pressable
+        onPress={() => setAberto((v) => !v)}
+        style={({ pressed }) => [styles.toggle, pressed && styles.pressionado]}
+        accessibilityRole="button"
+        accessibilityLabel={aberto ? 'Ocultar instruções do exercício' : 'Ver instruções do exercício'}
+        accessibilityState={{ expanded: aberto }}
+      >
         <Text style={styles.toggleTexto}>{aberto ? 'Ocultar instruções' : 'Ver instruções'}</Text>
         <Text style={styles.seta}>{aberto ? '▲' : '▼'}</Text>
       </Pressable>
@@ -27,7 +32,7 @@ export default function InstrucoesExercicio({ instrucoes }: InstrucoesExercicioP
         <View style={styles.lista}>
           {instrucoes.map((instrucao, indice) => (
             <View key={indice} style={styles.item}>
-              <Text style={styles.marcador}>{'•'}</Text>
+              <Text style={styles.marcador}>•</Text>
               <Text style={styles.itemTexto}>{instrucao}</Text>
             </View>
           ))}
@@ -39,40 +44,53 @@ export default function InstrucoesExercicio({ instrucoes }: InstrucoesExercicioP
 
 const styles = StyleSheet.create({
   container: {
-    flexShrink: 0,
     marginHorizontal: 20,
-    marginBottom: 4,
+    marginTop: 6,
   },
   toggle: {
+    minHeight: ALVO_TOQUE_MINIMO,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: cores.cartao,
+    borderWidth: 1,
+    borderColor: cores.borda,
+  },
+  pressionado: {
+    opacity: 0.8,
   },
   toggleTexto: {
-    fontSize: 13,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: '700',
     color: cores.azul,
   },
   seta: {
-    fontSize: 11,
+    fontSize: 16,
     color: cores.azul,
   },
   lista: {
-    marginTop: 4,
-    gap: 4,
+    marginTop: 10,
+    paddingHorizontal: 8,
+    gap: 10,
   },
   item: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 10,
   },
   marcador: {
-    color: cores.textoSecundario,
+    fontSize: 20,
+    lineHeight: 27,
+    color: cores.azul,
+    fontWeight: '800',
   },
   itemTexto: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
-    color: cores.textoSecundario,
+    fontSize: 19,
+    lineHeight: 27,
+    color: cores.texto,
   },
 });

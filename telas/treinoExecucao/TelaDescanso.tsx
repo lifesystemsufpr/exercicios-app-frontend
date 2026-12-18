@@ -1,19 +1,21 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CORES, RAIOS } from '../../theme/tokens';
 import AcoesTreino from './AcoesTreino';
 import AnelProgresso from './AnelProgresso';
 import { cores } from './cores';
 
 type TelaDescansoProps = {
-  segundosRestantes: number;
-  duracaoTotalSegundos: number;
-  proximaSerie: number;
-  nomeProximoExercicio: string;
-  pausado: boolean;
-  compacta?: boolean;
-  onTogglePause: () => void;
-  onFinalizar: () => void;
+  readonly segundosRestantes: number;
+  readonly duracaoTotalSegundos: number;
+  readonly proximaSerie: number;
+  readonly nomeProximoExercicio: string;
+  readonly pausado: boolean;
+  readonly descansoInicial?: boolean;
+  readonly compacta?: boolean;
+  readonly onTogglePause: () => void;
+  readonly onFinalizar: () => void;
 };
 
 export default function TelaDescanso({
@@ -22,24 +24,41 @@ export default function TelaDescanso({
   proximaSerie,
   nomeProximoExercicio,
   pausado,
+  descansoInicial = false,
   compacta = false,
   onTogglePause,
   onFinalizar,
 }: TelaDescansoProps) {
   const progresso = duracaoTotalSegundos > 0 ? segundosRestantes / duracaoTotalSegundos : 0;
-  const tamanhoAnel = compacta ? 180 : 240;
+  const tamanhoAnel = compacta ? 180 : 230;
+  const tituloTela = descansoInicial ? 'Prepare-se!' : 'Descanso';
 
   return (
-    <View style={styles.container}>
-      <Text style={[styles.titulo, compacta && styles.tituloCompacto]}>Descanso</Text>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={[styles.titulo, compacta && styles.tituloCompacto]} accessibilityRole="header">
+        {tituloTela}
+      </Text>
+
+      {pausado ? (
+        <View style={styles.badgePausado} accessibilityRole="alert">
+          <MaterialCommunityIcons name="pause-circle" size={18} color={CORES.primariaTextoBanner} />
+          <Text style={styles.badgePausadoTexto}>Treino pausado</Text>
+        </View>
+      ) : null}
 
       <View style={styles.centroWrap}>
         <View style={styles.anelWrap}>
           <AnelProgresso valor={segundosRestantes} progresso={progresso} tamanho={tamanhoAnel} />
         </View>
 
-        <Text style={styles.proximoLegenda}>{`Próximo: Série ${proximaSerie}`}</Text>
-        <Text style={styles.proximoNome} numberOfLines={2}>
+        <Text style={styles.proximoLegenda}>
+          {descansoInicial ? 'Primeiro exercício' : `Próximo: Série ${proximaSerie}`}
+        </Text>
+        <Text style={styles.proximoNome} numberOfLines={3}>
           {nomeProximoExercicio}
         </Text>
       </View>
@@ -47,51 +66,72 @@ export default function TelaDescanso({
       <View style={styles.acoesWrap}>
         <AcoesTreino pausado={pausado} onTogglePause={onTogglePause} onFinalizar={onFinalizar} />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  scroll: {
     flex: 1,
-    minHeight: 0,
+  },
+  container: {
+    flexGrow: 1,
     alignItems: 'center',
-    paddingTop: 12,
+    justifyContent: 'space-between',
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 12,
   },
   titulo: {
-    flexShrink: 0,
-    fontSize: 20,
-    color: cores.textoSecundario,
-    marginBottom: 8,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: '800',
+    color: cores.texto,
   },
   tituloCompacto: {
-    fontSize: 17,
-    marginBottom: 4,
+    fontSize: 26,
+    lineHeight: 32,
+  },
+  badgePausado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: RAIOS.pilula,
+    backgroundColor: CORES.primariaClara,
+    borderWidth: 1,
+    borderColor: CORES.primariaBorda,
+  },
+  badgePausadoTexto: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: CORES.primariaTextoBanner,
   },
   centroWrap: {
     flex: 1,
-    minHeight: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
+    paddingVertical: 8,
   },
   anelWrap: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
   proximoLegenda: {
-    fontSize: 13,
+    fontSize: 15,
+    fontWeight: '600',
     color: cores.textoSecundario,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   proximoNome: {
-    fontSize: 16,
+    fontSize: 19,
+    lineHeight: 25,
     fontWeight: '800',
     color: cores.texto,
     textAlign: 'center',
   },
   acoesWrap: {
-    flexShrink: 0,
     width: '100%',
-    paddingBottom: 8,
   },
 });

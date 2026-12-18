@@ -1,81 +1,103 @@
 import React from 'react';
-import { Platform, StyleSheet, View, Text } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import { WebView } from 'react-native-webview';
 
+import {
+  garantirVideoEmCache,
+  invalidarVideoEmCache,
+  obterVideoEmCacheSincrono,
+} from '../../services/videoCache';
+import { CORES } from '../../theme/tokens';
+import { extrairYouTubeVideoId, normalizarVideoUrl } from '../../utils/videoUrl';
+
 type ExercicioMidiaProps = {
-  videoUrl?: string;
-  duracaoTotalSegundos?: number;
-  isPaused?: boolean;
+  readonly videoUrl?: string;
+  readonly duracaoTotalSegundos?: number;
+  readonly isPaused?: boolean;
   /** Velocidade de reprodução cadastrada no exercício (1 = original). */
-  velocidade?: number;
+  readonly velocidade?: number;
 };
 
-const YOUTUBE_HOSTS = [
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'youtu.be',
-  'youtube-nocookie.com',
-  'www.youtube-nocookie.com',
-];
-
-function normalizeUrl(url: string): string {
-  const trimmed = url.trim();
-  if (trimmed.startsWith('//')) {
-    return `https:${trimmed}`;
-  }
-  if (!/^https?:\/\//i.test(trimmed)) {
-    return `https://${trimmed}`;
-  }
-  return trimmed;
+function gerarHtmlYouTubeControlado(
+  videoId: string,
+  taxaReproducao: number,
+  iniciarPausado: boolean,
+): string {
+  const taxaSegura = Number.isFinite(taxaReproducao) && taxaReproducao > 0 ? taxaReproducao : 1;
+  return `<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <style>
+      html, body, #player { margin: 0; padding: 0; width: 100%; height: 100%; background: #3b3b3b; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script>
+      var player = null;
+      var taxaDesejada = ${taxaSegura};
+      var pausadoDesejado = ${iniciarPausado ? 'true' : 'false'};
+      function aplicarEstado() {
+        if (!player || typeof player.setPlaybackRate !== 'function') return;
+        try {
+          player.setPlaybackRate(taxaDesejada);
+          if (pausadoDesejado) { player.pauseVideo(); } else { player.playVideo(); }
+        } catch (e) {}
+      }
+      function onYouTubeIframeAPIReady() {
+        player = new YT.Player('player', {
+          videoId: '${videoId}',
+          playerVars: {
+            playsinline: 1,
+            controls: 0,
+            loop: 1,
+            playlist: '${videoId}',
+            autoplay: ${iniciarPausado ? 0 : 1},
+            mute: 1,
+            rel: 0
+          },
+          events: {
+            onReady: function () { aplicarEstado(); },
+            onStateChange: function (e) {
+              if (e.data === YT.PlayerState.ENDED && !pausadoDesejado) {
+                player.playVideo();
+              }
+            }
+          }
+        });
+      }
+      window.__merakiAtualizarPlayer = function (pausado, taxa) {
+        pausadoDesejado = Boolean(pausado);
+        taxaDesejada = Number(taxa) > 0 ? Number(taxa) : 1;
+        aplicarEstado();
+      };
+    </script>
+  </body>
+</html>`;
 }
 
-function isYouTubeUrl(url: string): boolean {
+function urlPermitidaNaWebView(request: { readonly url: string }): boolean {
+  const url = request.url;
+  if (url === 'about:blank') {
+    return true;
+  }
   try {
-    const parsed = new URL(normalizeUrl(url));
-    const hostname = parsed.hostname.toLowerCase();
-    return YOUTUBE_HOSTS.some((entry) => hostname.endsWith(entry));
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'www.youtube.com' ||
+      host === 'www.youtube-nocookie.com' ||
+      host === 'youtube.com' ||
+      host === 's.ytimg.com'
+    );
   } catch {
     return false;
-  }
-}
-
-// Sem controles (que exibem a duração original) e em loop, já que o tempo é do treino.
-// O parâmetro `playlist` com o próprio id é exigido pelo YouTube para o `loop` funcionar.
-function parametrosEmbed(videoId: string): string {
-  return `playsinline=1&controls=0&loop=1&playlist=${videoId}&autoplay=1&mute=1`;
-}
-
-function getYouTubeEmbedUrl(url: string): string {
-  try {
-    const parsed = new URL(normalizeUrl(url));
-    const hostname = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname;
-
-    if (hostname === 'youtu.be') {
-      const id = pathname.slice(1);
-      return `https://www.youtube.com/embed/${id}?${parametrosEmbed(id)}`;
-    }
-
-    if (pathname.startsWith('/shorts/')) {
-      const id = pathname.split('/shorts/')[1];
-      return `https://www.youtube.com/embed/${id}?${parametrosEmbed(id)}`;
-    }
-
-    if (parsed.searchParams.has('v')) {
-      const id = parsed.searchParams.get('v') ?? '';
-      return `https://www.youtube.com/embed/${id}?${parametrosEmbed(id)}`;
-    }
-
-    if (pathname.startsWith('/embed/')) {
-      const id = pathname.split('/embed/')[1];
-      return `https://www.youtube.com/embed/${id}?${parametrosEmbed(id)}`;
-    }
-
-    return normalizeUrl(url);
-  } catch {
-    return normalizeUrl(url);
   }
 }
 
@@ -84,41 +106,121 @@ export default function ExercicioMidia({
   duracaoTotalSegundos,
   isPaused = false,
   velocidade,
-}: ExercicioMidiaProps) {
+}: ExercicioMidiaProps): React.ReactElement {
   const taxaReproducao = typeof velocidade === 'number' && velocidade > 0 ? velocidade : 1;
   const [erroVideo, setErroVideo] = React.useState(false);
-  const nativeVideoRef = React.useRef<any>(null);
-  const webVideoRef = React.useRef<any>(null);
-  const isYouTube = videoUrl ? isYouTubeUrl(videoUrl) : false;
+  const [videoPronto, setVideoPronto] = React.useState(false);
+  const [chaveRecarga, setChaveRecarga] = React.useState(0);
+
+  const youtubeVideoId = videoUrl ? extrairYouTubeVideoId(videoUrl) : null;
+  const isYouTube = youtubeVideoId !== null;
   const shouldLoopVideo =
     typeof duracaoTotalSegundos === 'number' ? duracaoTotalSegundos > 0 && !isPaused : !isPaused;
-  const sourceUri = videoUrl
+  const urlRemota = videoUrl
     ? isYouTube
-      ? getYouTubeEmbedUrl(videoUrl)
-      : normalizeUrl(videoUrl)
+      ? `https://www.youtube.com/embed/${youtubeVideoId}?playsinline=1&controls=0&loop=1&playlist=${youtubeVideoId}&autoplay=1&mute=1&enablejsapi=1`
+      : normalizarVideoUrl(videoUrl)
     : undefined;
 
+  const usaCacheNativo = Platform.OS !== 'web' && !isYouTube && Boolean(urlRemota);
+  const [uriLocalResolvida, setUriLocalResolvida] = React.useState<string | null>(() =>
+    usaCacheNativo ? obterVideoEmCacheSincrono(videoUrl) : null,
+  );
+  const [aguardandoCache, setAguardandoCache] = React.useState<boolean>(
+    () => usaCacheNativo && obterVideoEmCacheSincrono(videoUrl) === null,
+  );
+  const [forcarRemoto, setForcarRemoto] = React.useState(false);
+
+  const nativeVideoRef = React.useRef<Video | null>(null);
+  const webVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const webViewRef = React.useRef<WebView | null>(null);
+  const webIframeRef = React.useRef<HTMLIFrameElement | null>(null);
+
   React.useEffect(() => {
-    if (!videoUrl) {
+    setErroVideo(false);
+    setVideoPronto(false);
+    setForcarRemoto(false);
+
+    if (!usaCacheNativo || !videoUrl) {
+      setUriLocalResolvida(null);
+      setAguardandoCache(false);
       return;
     }
 
-    if (isPaused) {
-      nativeVideoRef.current?.pauseAsync?.().catch(() => {});
-      if (webVideoRef.current) {
-        webVideoRef.current.pause?.();
+    const imediato = obterVideoEmCacheSincrono(videoUrl);
+    if (imediato) {
+      setUriLocalResolvida(imediato);
+      setAguardandoCache(false);
+      return;
+    }
+
+    let ativo = true;
+    setUriLocalResolvida(null);
+    setAguardandoCache(true);
+
+    void garantirVideoEmCache(videoUrl).then((localUri) => {
+      if (!ativo) {
+        return;
+      }
+      setUriLocalResolvida(localUri);
+      setAguardandoCache(false);
+    });
+
+    return () => {
+      ativo = false;
+    };
+  }, [chaveRecarga, usaCacheNativo, videoUrl]);
+
+  const uriEfetiva = forcarRemoto ? urlRemota : (uriLocalResolvida ?? urlRemota);
+
+  const htmlYouTube = React.useMemo(
+    () =>
+      youtubeVideoId ? gerarHtmlYouTubeControlado(youtubeVideoId, taxaReproducao, isPaused) : null,
+    // Mantemos o HTML estável por vídeo; mudanças de pausa/velocidade vão via injectJavaScript.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [youtubeVideoId, chaveRecarga],
+  );
+
+  React.useEffect(() => {
+    if (!videoUrl || aguardandoCache) {
+      return;
+    }
+
+    if (isYouTube) {
+      if (Platform.OS === 'web') {
+        const alvo = webIframeRef.current?.contentWindow;
+        if (alvo) {
+          alvo.postMessage(
+            JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [taxaReproducao] }),
+            '*',
+          );
+          alvo.postMessage(
+            JSON.stringify({
+              event: 'command',
+              func: isPaused ? 'pauseVideo' : 'playVideo',
+              args: [],
+            }),
+            '*',
+          );
+        }
+      } else {
+        webViewRef.current?.injectJavaScript(
+          `window.__merakiAtualizarPlayer && window.__merakiAtualizarPlayer(${isPaused ? 'true' : 'false'}, ${taxaReproducao}); true;`,
+        );
       }
       return;
     }
 
-    nativeVideoRef.current?.playAsync?.().catch(() => {});
-    if (webVideoRef.current) {
-      webVideoRef.current.play?.().catch(() => {});
+    if (isPaused) {
+      nativeVideoRef.current?.pauseAsync().catch(() => {});
+      webVideoRef.current?.pause();
+      return;
     }
-  }, [isPaused, videoUrl]);
 
-  // No <video> do navegador a velocidade é propriedade do elemento, não atributo.
-  // defaultPlaybackRate garante que ela se mantenha quando o vídeo recarrega/reinicia.
+    nativeVideoRef.current?.playAsync().catch(() => {});
+    webVideoRef.current?.play().catch(() => {});
+  }, [aguardandoCache, isPaused, isYouTube, taxaReproducao, uriEfetiva, videoUrl]);
+
   const aplicarVelocidadeWeb = React.useCallback(() => {
     const elemento = webVideoRef.current;
     if (elemento) {
@@ -129,86 +231,133 @@ export default function ExercicioMidia({
 
   React.useEffect(() => {
     aplicarVelocidadeWeb();
-  }, [aplicarVelocidadeWeb, sourceUri]);
+  }, [aplicarVelocidadeWeb, uriEfetiva]);
 
-  React.useEffect(() => {
+  const handleErroVideoNativo = (): void => {
+    if (uriLocalResolvida && !forcarRemoto && urlRemota) {
+      invalidarVideoEmCache(videoUrl);
+      setUriLocalResolvida(null);
+      setForcarRemoto(true);
+      setVideoPronto(false);
+      return;
+    }
+    setErroVideo(true);
+  };
+
+  const recarregarVideo = (): void => {
+    invalidarVideoEmCache(videoUrl);
     setErroVideo(false);
-  }, [sourceUri]);
+    setVideoPronto(false);
+    setForcarRemoto(false);
+    setChaveRecarga((atual) => atual + 1);
+  };
+
+  const mostrarCarregando = Boolean(uriEfetiva) && !erroVideo && (aguardandoCache || !videoPronto);
 
   return (
     <View style={styles.container}>
-      {sourceUri && !erroVideo ? (
-        isYouTube ? (
+      {uriEfetiva && !erroVideo ? (
+        aguardandoCache ? null : isYouTube ? (
           Platform.OS === 'web' ? (
             <iframe
-              title="Exercício YouTube"
-              src={sourceUri}
-              style={styles.video}
+              key={chaveRecarga}
+              ref={webIframeRef}
+              title="Vídeo demonstrativo do exercício"
+              src={uriEfetiva}
+              style={estiloVideoWeb}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
+              onLoad={() => setVideoPronto(true)}
             />
           ) : (
             <WebView
-              source={{ uri: sourceUri }}
+              key={chaveRecarga}
+              ref={webViewRef}
+              source={{
+                html: htmlYouTube ?? '',
+                baseUrl: 'https://www.youtube.com',
+              }}
               style={styles.video}
               javaScriptEnabled
               domStorageEnabled
               allowsFullscreenVideo
               mediaPlaybackRequiresUserAction={false}
-              originWhitelist={['*']}
+              originWhitelist={['https://*', 'about:blank']}
+              onShouldStartLoadWithRequest={urlPermitidaNaWebView}
+              onLoadEnd={() => setVideoPronto(true)}
+              onError={() => setErroVideo(true)}
             />
           )
         ) : Platform.OS === 'web' ? (
           <video
+            key={chaveRecarga}
             ref={webVideoRef}
             playsInline
             muted
-            preload="metadata"
+            preload="auto"
             autoPlay={!isPaused}
             loop={shouldLoopVideo}
-            src={sourceUri}
+            src={uriEfetiva}
             style={estiloVideoWeb}
-            onLoadedMetadata={() => {
-              aplicarVelocidadeWeb();
-            }}
+            onLoadedMetadata={aplicarVelocidadeWeb}
+            onCanPlay={() => setVideoPronto(true)}
             onError={() => setErroVideo(true)}
           />
         ) : (
           <Video
+            key={`${chaveRecarga}-${uriEfetiva}`}
             ref={nativeVideoRef}
-            source={{ uri: sourceUri }}
+            source={{ uri: uriEfetiva }}
             style={styles.video}
             resizeMode={ResizeMode.CONTAIN}
             shouldPlay={!isPaused}
             isLooping={shouldLoopVideo}
             rate={taxaReproducao}
             shouldCorrectPitch
-            onError={() => setErroVideo(true)}
+            onLoad={() => setVideoPronto(true)}
+            onReadyForDisplay={() => setVideoPronto(true)}
+            onError={handleErroVideoNativo}
           />
         )
       ) : (
         <View style={styles.placeholder}>
           <Text style={styles.placeholderText}>
-            {erroVideo ? 'Não foi possível carregar o vídeo.' : 'Vídeo não disponível'}
+            {erroVideo
+              ? 'Não foi possível carregar o vídeo deste exercício.'
+              : 'Vídeo demonstrativo indisponível.'}
           </Text>
-          {videoUrl ? <Text style={styles.placeholderText}>{videoUrl}</Text> : null}
+          {erroVideo && urlRemota ? (
+            <Pressable
+              style={({ pressed }) => [styles.botaoRecarregar, pressed && styles.pressionado]}
+              onPress={recarregarVideo}
+              accessibilityRole="button"
+              accessibilityLabel="Recarregar vídeo"
+            >
+              <Text style={styles.botaoRecarregarTexto}>Recarregar vídeo</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
+
+      {mostrarCarregando ? (
+        <View style={styles.carregandoOverlay} pointerEvents="none" accessibilityRole="progressbar">
+          <ActivityIndicator size="large" color="#ffffff" />
+          <Text style={styles.carregandoTexto}>Carregando vídeo...</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-// No navegador o <video> é um elemento HTML: precisa de altura explícita e object-fit,
-// senão um vídeo em pé fica com a altura original e só a parte de cima aparece.
 const estiloVideoWeb: React.CSSProperties = {
   width: '100%',
   height: '100%',
   objectFit: 'contain',
   display: 'block',
+  border: 'none',
 };
 
 const styles = StyleSheet.create({
-  // O pai define a área; CONTAIN / object-fit:contain mantém proporção sem cortar.
   container: {
     flex: 1,
     width: '100%',
@@ -225,11 +374,43 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
+    gap: 14,
   },
   placeholderText: {
-    color: '#c9ccd3',
+    color: '#ffffff',
     fontSize: 16,
+    lineHeight: 22,
     textAlign: 'center',
+    fontWeight: '600',
+  },
+  carregandoOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(59, 59, 59, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  carregandoTexto: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  botaoRecarregar: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 22,
+    backgroundColor: CORES.primaria,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoRecarregarTexto: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  pressionado: {
+    opacity: 0.82,
   },
 });

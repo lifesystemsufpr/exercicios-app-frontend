@@ -1,4 +1,3 @@
-import React from 'react';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 
 import type { FaseTreino } from '../../types/engajamento';
@@ -8,9 +7,9 @@ export const coresPremio: Record<
   FaseTreino,
   { principal: string; clara: string; fundo: string; texto: string; adjetivo: string }
 > = {
-  INICIANTE: { principal: '#b8732f', clara: '#f3c995', fundo: '#faeeda', texto: '#633806', adjetivo: 'de bronze' },
-  INTERMEDIARIO: { principal: '#7d8a96', clara: '#d9dee3', fundo: '#eef1f4', texto: '#3d4852', adjetivo: 'prateados' },
-  AVANCADO: { principal: '#c9971a', clara: '#f6dc8c', fundo: '#fdf4d8', texto: '#5c4306', adjetivo: 'dourados' },
+  INICIANTE: { principal: '#9e5d1b', clara: '#f3c995', fundo: '#faeeda', texto: '#633806', adjetivo: 'de bronze' },
+  INTERMEDIARIO: { principal: '#5e6b78', clara: '#d9dee3', fundo: '#eef1f4', texto: '#3d4852', adjetivo: 'prateados' },
+  AVANCADO: { principal: '#9a6f00', clara: '#f6dc8c', fundo: '#fdf4d8', texto: '#5c4306', adjetivo: 'dourados' },
 };
 
 export type TipoIlustracao = 'moeda' | 'moedas' | 'medalha' | 'estrela' | 'trofeu' | 'degraus';

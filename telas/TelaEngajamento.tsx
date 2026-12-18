@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { buscarEngajamento } from '../services/treinoService';
+import { ALVO_TOQUE_MINIMO, CORES, RAIOS } from '../theme/tokens';
 import type { EngajamentoDTO } from '../types/engajamento';
 import CartaoSemana from './ranking/CartaoSemana';
 import GraficoEsforco from './ranking/GraficoEsforco';
@@ -18,36 +19,51 @@ import ModalPremios from './ranking/ModalPremios';
 import TabelaRanking from './ranking/TabelaRanking';
 import { coresRanking } from './ranking/estilo';
 
-interface TelaEngajamentoProps {
-  participanteId: number;
-}
+type TelaEngajamentoProps = {
+  readonly participanteId: number;
+};
 
-export default function TelaEngajamento({ participanteId }: TelaEngajamentoProps) {
+export default function TelaEngajamento({
+  participanteId,
+}: TelaEngajamentoProps): React.ReactElement {
   const [dados, setDados] = React.useState<EngajamentoDTO | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [erro, setErro] = React.useState<string | null>(null);
   const [refreshing, setRefreshing] = React.useState(false);
   const [modalPremiosVisivel, setModalPremiosVisivel] = React.useState(false);
 
-  const carregar = React.useCallback(async () => {
-    try {
-      setErro(null);
-      setDados(await buscarEngajamento(participanteId));
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : 'Erro ao carregar o ranking');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [participanteId]);
+  const carregar = React.useCallback(
+    async (opcoes?: { forcarAtualizacao?: boolean }) => {
+      try {
+        setErro(null);
+        setDados(
+          await buscarEngajamento(participanteId, {
+            forcarAtualizacao: opcoes?.forcarAtualizacao,
+          }),
+        );
+      } catch (error) {
+        setErro(error instanceof Error ? error.message : 'Erro ao carregar o ranking');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [participanteId],
+  );
 
   React.useEffect(() => {
-    carregar();
+    void carregar();
   }, [carregar]);
 
-  const onRefresh = () => {
+  const onRefresh = (): void => {
     setRefreshing(true);
-    carregar();
+    void carregar({ forcarAtualizacao: true });
+  };
+
+  const tentarNovamente = (): void => {
+    setLoading(true);
+    setErro(null);
+    void carregar({ forcarAtualizacao: true });
   };
 
   if (loading) {
@@ -63,8 +79,14 @@ export default function TelaEngajamento({ participanteId }: TelaEngajamentoProps
     return (
       <View style={styles.centro}>
         <Text style={styles.erroTitulo}>Não foi possível abrir o ranking</Text>
-        <Text style={styles.erroDescricao}>{erro ?? 'Verifique sua conexão e tente novamente.'}</Text>
-        <Pressable style={styles.botaoTentar} onPress={carregar} accessibilityRole="button">
+        <Text style={styles.erroDescricao}>
+          {erro ?? 'Verifique sua conexão e tente novamente.'}
+        </Text>
+        <Pressable
+          style={({ pressed }) => [styles.botaoTentar, pressed && styles.pressionado]}
+          onPress={tentarNovamente}
+          accessibilityRole="button"
+        >
           <Text style={styles.botaoTentarTexto}>Tentar novamente</Text>
         </Pressable>
       </View>
@@ -88,7 +110,12 @@ export default function TelaEngajamento({ participanteId }: TelaEngajamentoProps
             accessibilityRole="button"
             accessibilityLabel="Como ganhar prêmios"
           >
-            <MaterialCommunityIcons name="help-circle-outline" size={20} color={coresRanking.azul} />
+            <MaterialCommunityIcons
+              name="help-circle-outline"
+              size={20}
+              color={coresRanking.azul}
+            />
+            <Text style={styles.botaoPremiosTexto}>Prêmios</Text>
           </Pressable>
         </View>
 
@@ -113,7 +140,7 @@ export default function TelaEngajamento({ participanteId }: TelaEngajamentoProps
 const styles = StyleSheet.create({
   pagina: {
     flex: 1,
-    backgroundColor: '#f7f8fb',
+    backgroundColor: CORES.fundoPagina,
   },
   conteudo: {
     paddingHorizontal: 16,
@@ -137,12 +164,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 48,
+    minHeight: ALVO_TOQUE_MINIMO,
     paddingHorizontal: 14,
     borderRadius: 24,
     borderWidth: 1.5,
     borderColor: coresRanking.azul,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   botaoPressionado: {
     backgroundColor: coresRanking.azulClaro,
@@ -155,22 +182,22 @@ const styles = StyleSheet.create({
   cartaoMensagem: {
     backgroundColor: coresRanking.azulClaro,
     borderWidth: 1,
-    borderColor: '#c5d2ff',
-    borderRadius: 14,
+    borderColor: CORES.primariaBorda,
+    borderRadius: RAIOS.medio,
     padding: 16,
   },
   mensagem: {
     fontSize: 18,
     lineHeight: 26,
     fontWeight: '600',
-    color: '#24307a',
+    color: CORES.primariaTextoBanner,
   },
   centro: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: '#ffffff',
+    backgroundColor: CORES.fundoBranco,
   },
   carregando: {
     marginTop: 10,
@@ -192,15 +219,18 @@ const styles = StyleSheet.create({
   },
   botaoTentar: {
     marginTop: 20,
-    minHeight: 48,
+    minHeight: ALVO_TOQUE_MINIMO,
     justifyContent: 'center',
     paddingHorizontal: 24,
     borderRadius: 24,
     backgroundColor: coresRanking.azul,
   },
   botaoTentarTexto: {
-    color: '#ffffff',
+    color: CORES.fundoBranco,
     fontSize: 16,
     fontWeight: '700',
+  },
+  pressionado: {
+    opacity: 0.85,
   },
 });
